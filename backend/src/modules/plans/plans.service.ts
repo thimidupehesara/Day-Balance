@@ -2,10 +2,13 @@ import { eq, and, asc, notInArray, inArray } from 'drizzle-orm';
 import { db } from '../../db/connection';
 import { dailyPlans, planItems, categories, users, timeEntries } from '../../db/schema';
 import { CreatePlanInput, UpdatePlanInput } from './plans.validation';
+import { CategoriesService } from '../categories/categories.service';
 import {
   calculateWakingSeconds,
   calculatePlannedSecondsChange,
   calculateActualSeconds,
+  calculateMinimumPlannedSeconds,
+  formatDurationFriendly,
 } from '../../utils/time-calculations';
 
 export interface PlanItemWithCategory {
@@ -81,6 +84,11 @@ export class PlansService {
     userId: string,
     data: CreatePlanInput,
   ): Promise<PlanDetails> {
+    await CategoriesService.validateCategoryAccess(
+      userId,
+      data.items.map((item) => item.categoryId),
+    );
+
     // 1. Compute waking_seconds server-side from user profile
     const [user] = await db
       .select({
@@ -254,6 +262,11 @@ export class PlansService {
     const wakingSeconds = existingPlan.wakingSeconds;
 
     if (data.items) {
+      await CategoriesService.validateCategoryAccess(
+        userId,
+        data.items.map((item) => item.categoryId),
+      );
+
       const totalPlanned = data.items.reduce(
         (sum, item) => sum + item.plannedSeconds,
         0,
@@ -272,6 +285,25 @@ export class PlansService {
         .from(planItems)
         .where(eq(planItems.dailyPlanId, planId));
 
+      const existingItemIds = existingItems.map((i) => i.id);
+      const allEntries =
+        existingItemIds.length > 0
+          ? await db
+              .select({
+                planItemId: timeEntries.planItemId,
+                startedAt: timeEntries.startedAt,
+                endedAt: timeEntries.endedAt,
+              })
+              .from(timeEntries)
+              .where(
+                and(
+                  eq(timeEntries.userId, userId),
+                  inArray(timeEntries.planItemId, existingItemIds),
+                ),
+              )
+          : [];
+
+      const now = new Date();
       const existingMap = new Map(existingItems.map((i) => [i.categoryId, i]));
       const updatedCategoryIds: string[] = [];
 
@@ -280,6 +312,37 @@ export class PlansService {
         const existingItem = existingMap.get(item.categoryId);
 
         if (existingItem) {
+          // Calculate time already used today for this category
+          const itemEntries = allEntries.filter(
+            (e) => e.planItemId === existingItem.id,
+          );
+          const actualFromEntries = calculateActualSeconds(itemEntries, now);
+          const elapsedFromRemaining =
+            existingItem.plannedSeconds -
+            existingItem.remainingSeconds +
+            (existingItem.startedAt
+              ? Math.max(
+                  0,
+                  Math.floor(
+                    (now.getTime() - new Date(existingItem.startedAt).getTime()) /
+                      1000,
+                  ),
+                )
+              : 0);
+          const usedSeconds = Math.max(actualFromEntries, elapsedFromRemaining);
+          const minPlannedSeconds = calculateMinimumPlannedSeconds(usedSeconds);
+
+          // A category cannot be planned below the time already used today (rounded UP to 30m).
+          if (item.plannedSeconds < minPlannedSeconds) {
+            const usedStr = formatDurationFriendly(usedSeconds);
+            const minStr = formatDurationFriendly(minPlannedSeconds);
+            const err = new Error(
+              `You've already used ${usedStr} here, so ${minStr} is the minimum.`,
+            );
+            (err as any).statusCode = 400;
+            throw err;
+          }
+
           // Rule 6: Editing planned_seconds while a timer runs:
           // change remaining by the difference (new minus old) and do NOT restart or reset the running timer
           const newRemaining = calculatePlannedSecondsChange(
@@ -307,7 +370,7 @@ export class PlansService {
         }
       }
 
-      // Check if removing any item with a running timer
+      // Check if removing any item with a running timer or used time
       const itemsToRemove = existingItems.filter(
         (i) => !updatedCategoryIds.includes(i.categoryId),
       );
@@ -319,6 +382,27 @@ export class PlansService {
         );
         (err as any).statusCode = 400;
         throw err;
+      }
+
+      for (const removedItem of itemsToRemove) {
+        const itemEntries = allEntries.filter(
+          (e) => e.planItemId === removedItem.id,
+        );
+        const actualFromEntries = calculateActualSeconds(itemEntries, now);
+        const elapsedFromRemaining =
+          removedItem.plannedSeconds - removedItem.remainingSeconds;
+        const usedSeconds = Math.max(actualFromEntries, elapsedFromRemaining);
+        if (usedSeconds > 0) {
+          const usedStr = formatDurationFriendly(usedSeconds);
+          const minStr = formatDurationFriendly(
+            calculateMinimumPlannedSeconds(usedSeconds),
+          );
+          const err = new Error(
+            `You've already used ${usedStr} here, so ${minStr} is the minimum.`,
+          );
+          (err as any).statusCode = 400;
+          throw err;
+        }
       }
 
       if (itemsToRemove.length > 0) {

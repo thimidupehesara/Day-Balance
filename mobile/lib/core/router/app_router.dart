@@ -1,5 +1,7 @@
-import 'package:flutter/material.dart';
+import '../../features/profile/presentation/profile_screen.dart';
+
 import 'package:go_router/go_router.dart';
+
 import '../../features/auth/presentation/welcome_screen.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/register_screen.dart';
@@ -9,28 +11,11 @@ import '../../features/onboarding/presentation/onboarding_result_screen.dart';
 import '../../features/onboarding/presentation/onboarding_categories_screen.dart';
 import '../../features/onboarding/presentation/setting_up_screen.dart';
 import '../../features/planning/presentation/plan_screen.dart';
+import '../../features/planning/presentation/edit_plan_screen.dart';
 import '../../features/timer/presentation/today_screen.dart';
 import '../../features/timer/presentation/active_timer_screen.dart';
+import '../../features/summary/presentation/summary_screen.dart';
 import 'app_transitions.dart';
-
-// Placeholder screens — will be replaced with real implementations
-class _PlaceholderScreen extends StatelessWidget {
-  final String title;
-  const _PlaceholderScreen({required this.title});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(title)),
-      body: Center(
-        child: Text(
-          title,
-          style: Theme.of(context).textTheme.headlineMedium,
-        ),
-      ),
-    );
-  }
-}
 
 /// App router configuration using go_router with smooth CustomTransitionPage transitions.
 final GoRouter appRouter = GoRouter(
@@ -40,18 +25,14 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: '/welcome',
       name: 'welcome',
-      pageBuilder: (context, state) => AppTransitions.sharedAxis(
-        state: state,
-        child: const WelcomeScreen(),
-      ),
+      pageBuilder: (context, state) =>
+          AppTransitions.sharedAxis(state: state, child: const WelcomeScreen()),
     ),
     GoRoute(
       path: '/login',
       name: 'login',
-      pageBuilder: (context, state) => AppTransitions.sharedAxis(
-        state: state,
-        child: const LoginScreen(),
-      ),
+      pageBuilder: (context, state) =>
+          AppTransitions.sharedAxis(state: state, child: const LoginScreen()),
     ),
     GoRoute(
       path: '/register',
@@ -108,26 +89,26 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: '/home',
       name: 'home',
-      pageBuilder: (context, state) => AppTransitions.fadeThrough(
-        state: state,
-        child: const TodayScreen(),
-      ),
+      pageBuilder: (context, state) =>
+          AppTransitions.fadeThrough(state: state, child: const TodayScreen()),
     ),
     GoRoute(
       path: '/today',
       name: 'today',
-      pageBuilder: (context, state) => AppTransitions.fadeThrough(
-        state: state,
-        child: const TodayScreen(),
-      ),
+      pageBuilder: (context, state) =>
+          AppTransitions.fadeThrough(state: state, child: const TodayScreen()),
     ),
     GoRoute(
       path: '/plan',
       name: 'plan',
-      pageBuilder: (context, state) => AppTransitions.sharedAxis(
-        state: state,
-        child: const PlanScreen(),
-      ),
+      pageBuilder: (context, state) =>
+          AppTransitions.sharedAxis(state: state, child: const PlanScreen()),
+    ),
+    GoRoute(
+      path: '/plan/edit',
+      name: 'edit-plan',
+      pageBuilder: (context, state) =>
+          AppTransitions.modal(state: state, child: const EditPlanScreen()),
     ),
     GoRoute(
       path: '/timer',
@@ -143,18 +124,14 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: '/summary',
       name: 'summary',
-      pageBuilder: (context, state) => AppTransitions.sharedAxis(
-        state: state,
-        child: const _PlaceholderScreen(title: 'Day Summary'),
-      ),
+      pageBuilder: (context, state) =>
+          AppTransitions.sharedAxis(state: state, child: const SummaryScreen()),
     ),
     GoRoute(
       path: '/settings',
       name: 'settings',
-      pageBuilder: (context, state) => AppTransitions.sharedAxis(
-        state: state,
-        child: const _PlaceholderScreen(title: 'Settings'),
-      ),
+      pageBuilder: (context, state) =>
+          AppTransitions.sharedAxis(state: state, child: const ProfileScreen()),
     ),
   ],
 );

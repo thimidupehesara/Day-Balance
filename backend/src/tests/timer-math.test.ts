@@ -5,6 +5,8 @@ import {
   calculateTimerPauseRemaining,
   calculatePlannedSecondsChange,
   calculateActualSeconds,
+  calculateMinimumPlannedSeconds,
+  formatDurationFriendly,
 } from '../utils/time-calculations';
 
 describe('Timer & Plan Math Unit Tests', () => {
@@ -177,6 +179,40 @@ describe('Timer & Plan Math Unit Tests', () => {
 
       const actualSeconds = calculateActualSeconds(entries, now);
       assert.equal(actualSeconds, 1800 + 2700 + 900); // 5400s = 1.5h
+    });
+  });
+
+  describe('Rule: Minimum planned time based on used time (rounded up to 30 min)', () => {
+    it('returns 0 when no time has been used', () => {
+      assert.equal(calculateMinimumPlannedSeconds(0), 0);
+      assert.equal(calculateMinimumPlannedSeconds(-100), 0);
+    });
+
+    it('rounds up partial 30m intervals to the next 30m', () => {
+      assert.equal(calculateMinimumPlannedSeconds(1), 1800);
+      assert.equal(calculateMinimumPlannedSeconds(1800), 1800);
+      assert.equal(calculateMinimumPlannedSeconds(1801), 3600);
+      assert.equal(calculateMinimumPlannedSeconds(10801), 12600);
+    });
+
+    it('formats duration strings cleanly and friendly', () => {
+      assert.equal(formatDurationFriendly(10800), '3h');
+      assert.equal(formatDurationFriendly(5400), '1h 30m');
+      assert.equal(formatDurationFriendly(1800), '30m');
+      assert.equal(formatDurationFriendly(0), '0m');
+    });
+
+    it('never creates instant overtime when planned is at or above minimum planned seconds', () => {
+      const usedSeconds = 5400;
+      const minPlanned = calculateMinimumPlannedSeconds(usedSeconds);
+      const oldPlanned = 7200;
+      const currentRemaining = oldPlanned - usedSeconds;
+      const newRemaining = calculatePlannedSecondsChange(
+        currentRemaining,
+        oldPlanned,
+        minPlanned,
+      );
+      assert.equal(newRemaining, 0);
     });
   });
 });
