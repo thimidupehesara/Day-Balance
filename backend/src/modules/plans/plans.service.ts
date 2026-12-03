@@ -90,6 +90,7 @@ export class PlansService {
     );
 
     // 1. Compute waking_seconds server-side from user profile
+    await CategoriesService.validateCategoryAccess(userId, data.items.map(item => item.categoryId));
     const [user] = await db
       .select({
         wakeTime: users.wakeTime,
@@ -281,8 +282,17 @@ export class PlansService {
 
       // Update or insert items
       const existingItems = await db
-        .select()
+        .select({
+          id: planItems.id,
+          dailyPlanId: planItems.dailyPlanId,
+          categoryId: planItems.categoryId,
+          categoryName: categories.name,
+          plannedSeconds: planItems.plannedSeconds,
+          remainingSeconds: planItems.remainingSeconds,
+          startedAt: planItems.startedAt,
+        })
         .from(planItems)
+        .innerJoin(categories, eq(planItems.categoryId, categories.id))
         .where(eq(planItems.dailyPlanId, planId));
 
       const existingItemIds = existingItems.map((i) => i.id);
@@ -375,7 +385,9 @@ export class PlansService {
         (i) => !updatedCategoryIds.includes(i.categoryId),
       );
 
-      const runningRemovedItem = itemsToRemove.find((i) => i.startedAt !== null);
+      const runningRemovedItem = itemsToRemove.find(
+        (i) => i.startedAt !== null,
+      );
       if (runningRemovedItem) {
         const err = new Error(
           'Cannot remove a category with an active running timer. Pause it first.',

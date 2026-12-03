@@ -7,6 +7,9 @@ function escapeLikePattern(value: string): string {
   return value.replace(/[\\%_]/g, '\\$&');
 }
 
+export const customCategoryPrefix = (userId: string): string =>
+  `${CUSTOM_PREFIX}${userId}:`;
+
 /**
  * Extracts the owner user ID encoded in a legacy custom category ID (`custom:<userId>:<uuid>`).
  * Built-in categories do not start with `custom:` and return `null`.

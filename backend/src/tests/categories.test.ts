@@ -6,6 +6,7 @@ import { createCategorySchema } from '../modules/categories/categories.validatio
 import {
   canUseCategory,
   canUseCategoryId,
+  customCategoryPrefix,
   getCategoryOwnerUserId,
 } from '../modules/categories/category-access';
 
@@ -35,9 +36,10 @@ describe('Private custom categories (offline)', () => {
     assert.equal(getCategoryOwnerUserId('custom:user-a:123'), 'user-a');
     assert.equal(getCategoryOwnerUserId('custom:'), '');
     assert.equal(canUseCategoryId('user-a', 'academic'), true);
-    assert.equal(canUseCategoryId('user-a', 'custom:user-a:123'), true);
-    assert.equal(canUseCategoryId('user-b', 'custom:user-a:123'), false);
-    assert.equal(canUseCategoryId('user', 'custom:user-a:123'), false);
+    assert.equal(canUseCategoryId('user-a', customCategoryPrefix('user-a') + '123'), true);
+    assert.equal(canUseCategoryId('user-b', customCategoryPrefix('user-a') + '123'), false);
+    assert.equal(canUseCategoryId('user', customCategoryPrefix('user-a') + '123'), false);
+    assert.equal(canUseCategoryId('user-a', 'custom:user-a-forged:123'), false);
     assert.equal(canUseCategoryId('user-a', 'custom:'), false);
   });
   it('normalizes repeated spaces and casing, rejects empty and long names', () => {

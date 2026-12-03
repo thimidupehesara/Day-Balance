@@ -25,7 +25,7 @@ class CategoryTestRepository extends OnboardingRepository {
   }) async {
     if (fail) throw Exception('Could not save. Please try again.');
     final category = Category(
-      id: 'd76ba49e-1120-4465-8a50-5022c1e6750b',
+      id: 'custom:test:guitar',
       name: name,
       description: description,
       color: Color(int.parse('FF${color.substring(1)}', radix: 16)),
