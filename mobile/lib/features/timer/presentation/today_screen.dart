@@ -309,7 +309,10 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
                         .clamp(0.0, 1.0)
                   : 0.0);
 
-        final color = AppColors.colorForCategory(item.categoryId);
+        final color = AppColors.colorForCategory(
+          item.categoryId,
+          hexFallback: item.categoryColor,
+        );
 
         return CategoryTimerCard(
           categoryName: item.categoryName,

@@ -84,6 +84,11 @@ export class PlansService {
     userId: string,
     data: CreatePlanInput,
   ): Promise<PlanDetails> {
+    await CategoriesService.validateCategoryAccess(
+      userId,
+      data.items.map((item) => item.categoryId),
+    );
+
     // 1. Compute waking_seconds server-side from user profile
     await CategoriesService.validateCategoryAccess(userId, data.items.map(item => item.categoryId));
     const [user] = await db
@@ -258,7 +263,11 @@ export class PlansService {
     const wakingSeconds = existingPlan.wakingSeconds;
 
     if (data.items) {
-      await CategoriesService.validateCategoryAccess(userId, data.items.map(item => item.categoryId));
+      await CategoriesService.validateCategoryAccess(
+        userId,
+        data.items.map((item) => item.categoryId),
+      );
+
       const totalPlanned = data.items.reduce(
         (sum, item) => sum + item.plannedSeconds,
         0,
@@ -333,8 +342,7 @@ export class PlansService {
           const usedSeconds = Math.max(actualFromEntries, elapsedFromRemaining);
           const minPlannedSeconds = calculateMinimumPlannedSeconds(usedSeconds);
 
-          // Enforce minimum planned time rule:
-          // A category cannot be planned below the time already used today (rounded UP to 30 minutes).
+          // A category cannot be planned below the time already used today (rounded UP to 30m).
           if (item.plannedSeconds < minPlannedSeconds) {
             const usedStr = formatDurationFriendly(usedSeconds);
             const minStr = formatDurationFriendly(minPlannedSeconds);
@@ -398,7 +406,9 @@ export class PlansService {
         const usedSeconds = Math.max(actualFromEntries, elapsedFromRemaining);
         if (usedSeconds > 0) {
           const usedStr = formatDurationFriendly(usedSeconds);
-          const minStr = formatDurationFriendly(calculateMinimumPlannedSeconds(usedSeconds));
+          const minStr = formatDurationFriendly(
+            calculateMinimumPlannedSeconds(usedSeconds),
+          );
           const err = new Error(
             `You've already used ${usedStr} here, so ${minStr} is the minimum.`,
           );

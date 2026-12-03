@@ -103,9 +103,10 @@ class PlanController extends Notifier<PlanState> {
       final plansRepo = ref.read(plansRepositoryProvider);
 
       final user = await onboardingRepo.getProfile();
+      final available = await onboardingRepo.getAvailableCategories();
       List<String> userCategories = await onboardingRepo.getUserCategories();
       if (userCategories.isEmpty) {
-        userCategories = kCategories.map((c) => c.id).toList();
+        userCategories = available.map((c) => c.id).toList();
       }
 
       // Calculate waking seconds from profile
@@ -141,9 +142,7 @@ class PlanController extends Notifier<PlanState> {
         userCategories = {...userCategories, ...map.keys}.toList();
       }
 
-      final available = userCategories.any((id) => id.startsWith('custom:'))
-          ? await onboardingRepo.getAvailableCategories()
-          : kCategories;
+      if (!ref.mounted) return;
 
       state = state.copyWith(
         wakingSeconds: wakingSec,
@@ -154,6 +153,7 @@ class PlanController extends Notifier<PlanState> {
         isLoading: false,
       );
     } catch (e) {
+      if (!ref.mounted) return;
       final msg = e.toString().replaceFirst('Exception: ', '');
       state = state.copyWith(isLoading: false, errorMessage: msg);
     }

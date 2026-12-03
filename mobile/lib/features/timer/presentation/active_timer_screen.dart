@@ -447,6 +447,7 @@ class _ActiveTimerScreenState extends ConsumerState<ActiveTimerScreen> {
                     children: otherItems.map((item) {
                       final itemColor = AppColors.colorForCategory(
                         item.categoryId,
+                        hexFallback: item.categoryColor,
                       );
                       final icon = AppIcons.iconForCategory(item.categoryId);
 
@@ -547,7 +548,10 @@ class _ActiveTimerScreenState extends ConsumerState<ActiveTimerScreen> {
       activeRemainingText: activeRemainingStr,
       targetCategoryName: targetItem.categoryName,
       targetRemainingText: targetRemainingStr,
-      targetCategoryColor: AppColors.colorForCategory(targetItem.categoryId),
+      targetCategoryColor: AppColors.colorForCategory(
+        targetItem.categoryId,
+        hexFallback: targetItem.categoryColor,
+      ),
       targetCategoryIcon: AppIcons.iconForCategory(targetItem.categoryId),
       onConfirm: () {
         controller.startTimer(targetItem.id);

@@ -124,4 +124,3 @@ export function formatDurationFriendly(seconds: number): string {
   if (h > 0) return `${h}h`;
   return `${m}m`;
 }
-

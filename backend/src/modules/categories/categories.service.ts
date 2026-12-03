@@ -1,9 +1,16 @@
-import { eq, inArray, asc, and, or, like, notLike, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../../db/connection';
 import { categories, userCategories, users } from '../../db/schema';
-import { canUseCategory, customCategoryPrefix } from './category-access';
+import { MAX_CUSTOM_CATEGORIES } from './categories.constants';
 import { CreateCategoryInput } from './categories.validation';
+import {
+  builtinCategoryCondition,
+  canUseCategoryId,
+  categoryAccessCondition,
+  ownedCustomCategoryCondition,
+} from './category-access';
+import { normalizeCategoryName } from './category-name';
 
 export interface Category {
   id: string;
@@ -16,43 +23,103 @@ export interface Category {
 
 export class CategoriesService {
   static async getAllCategories(): Promise<Category[]> {
-    return db.select().from(categories).where(notLike(categories.id, 'custom:%')).orderBy(asc(categories.sortOrder));
+    return db
+      .select()
+      .from(categories)
+      .where(builtinCategoryCondition())
+      .orderBy(asc(categories.sortOrder));
   }
 
   static async getAvailableCategories(userId: string): Promise<Category[]> {
-    return db.select().from(categories).where(or(
-      notLike(categories.id, 'custom:%'),
-      like(categories.id, `${customCategoryPrefix(userId)}%`),
-    )).orderBy(asc(categories.sortOrder), asc(categories.name));
+    return db
+      .select()
+      .from(categories)
+      .where(categoryAccessCondition(userId))
+      .orderBy(asc(categories.sortOrder), asc(categories.name));
   }
 
-  static async validateCategoryAccess(userId: string, ids: string[]): Promise<void> {
-    const uniqueIds = [...new Set(ids)];
-    if (!uniqueIds.length) return;
-    const existing = await db.select({ id: categories.id }).from(categories)
+  static async validateCategoryAccess(
+    userId: string,
+    categoryIds: string[],
+  ): Promise<void> {
+    const uniqueIds = Array.from(new Set(categoryIds));
+    if (uniqueIds.length === 0) return;
+
+    const existing = await db
+      .select({ id: categories.id })
+      .from(categories)
       .where(inArray(categories.id, uniqueIds));
-    if (existing.length !== uniqueIds.length || uniqueIds.some(id => !canUseCategory(userId, id))) {
-      throw Object.assign(new Error('One or more invalid category IDs provided'), { statusCode: 400 });
+
+    if (
+      existing.length !== uniqueIds.length ||
+      existing.some((cat) => !canUseCategoryId(userId, cat.id))
+    ) {
+      const err = new Error('One or more invalid category IDs provided');
+      (err as any).statusCode = 400;
+      throw err;
     }
   }
 
-  static async createCustomCategory(userId: string, input: CreateCategoryInput): Promise<Category> {
-    return db.transaction(async tx => {
+  static async createCustomCategory(
+    userId: string,
+    input: CreateCategoryInput,
+  ): Promise<Category> {
+    const name = normalizeCategoryName(input.name);
+
+    return db.transaction(async (tx) => {
       // Serialize creations for this user so duplicate names and limits hold under concurrency.
-      await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('update');
-      const owned = await tx.select().from(categories)
-        .where(like(categories.id, `${customCategoryPrefix(userId)}%`));
-      if (owned.length >= 20) throw Object.assign(new Error('You can add up to 20 custom categories'), { statusCode: 400 });
-      const duplicate = await tx.select({ id: categories.id }).from(categories).where(and(
-        or(notLike(categories.id, 'custom:%'), like(categories.id, `${customCategoryPrefix(userId)}%`)),
-        sql`lower(${categories.name}) = lower(${input.name})`,
-      ));
-      if (duplicate.length) throw Object.assign(new Error('A category with this name already exists'), { statusCode: 409 });
-      const [category] = await tx.insert(categories).values({
-        id: `${customCategoryPrefix(userId)}${randomUUID()}`,
-        ...input, icon: 'category', sortOrder: 100 + owned.length,
-      }).returning();
-      await tx.insert(userCategories).values({ userId, categoryId: category.id });
+      await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.id, userId))
+        .for('update');
+
+      const owned = await tx
+        .select({ id: categories.id })
+        .from(categories)
+        .where(ownedCustomCategoryCondition(userId));
+
+      if (owned.length >= MAX_CUSTOM_CATEGORIES) {
+        const err = new Error(
+          `You can add up to ${MAX_CUSTOM_CATEGORIES} custom categories`,
+        );
+        (err as any).statusCode = 400;
+        throw err;
+      }
+
+      const duplicate = await tx
+        .select({ id: categories.id })
+        .from(categories)
+        .where(
+          and(
+            categoryAccessCondition(userId),
+            sql`lower(${categories.name}) = lower(${name})`,
+          ),
+        );
+
+      if (duplicate.length > 0) {
+        const err = new Error('A category with this name already exists');
+        (err as any).statusCode = 409;
+        throw err;
+      }
+
+      const [category] = await tx
+        .insert(categories)
+        .values({
+          id: `custom:${userId}:${randomUUID()}`,
+          name,
+          description: input.description,
+          color: input.color,
+          icon: 'category',
+          sortOrder: 100 + owned.length,
+        })
+        .returning();
+
+      await tx.insert(userCategories).values({
+        userId,
+        categoryId: category.id,
+      });
+
       return category;
     });
   }
@@ -69,7 +136,12 @@ export class CategoriesService {
       })
       .from(userCategories)
       .innerJoin(categories, eq(userCategories.categoryId, categories.id))
-      .where(eq(userCategories.userId, userId))
+      .where(
+        and(
+          eq(userCategories.userId, userId),
+          categoryAccessCondition(userId),
+        ),
+      )
       .orderBy(asc(categories.sortOrder));
   }
 
@@ -81,17 +153,23 @@ export class CategoriesService {
 
     await this.validateCategoryAccess(userId, uniqueIds);
 
-    // Replace user's selected categories
-    await db.transaction(async tx => {
-      await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('update');
+    // Replace user's selected categories atomically
+    await db.transaction(async (tx) => {
+      await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.id, userId))
+        .for('update');
+
       await tx.delete(userCategories).where(eq(userCategories.userId, userId));
+
       if (uniqueIds.length > 0) {
-      await tx.insert(userCategories).values(
-        uniqueIds.map((categoryId) => ({
-          userId,
-          categoryId,
-        })),
-      );
+        await tx.insert(userCategories).values(
+          uniqueIds.map((categoryId) => ({
+            userId,
+            categoryId,
+          })),
+        );
       }
     });
 

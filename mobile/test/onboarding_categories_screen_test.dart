@@ -13,6 +13,9 @@ class CategoryTestRepository extends OnboardingRepository {
   bool fail = false;
   final saved = [...kCategories];
   @override
+  Future<List<String>> getUserCategories() async =>
+      saved.map((c) => c.id).toList();
+  @override
   Future<List<Category>> getAvailableCategories() async => [...saved];
   @override
   Future<Category> createCustomCategory({

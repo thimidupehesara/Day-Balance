@@ -57,7 +57,7 @@ class AppColors {
   static const Color unplanned = Color(0xFFDEDED8); // #DEDED8
   static const Color rest = Color(0xFFE9CFCE); // #E9CFCE
 
-  static Color colorForCategory(String categoryId) {
+  static Color colorForCategory(String categoryId, {String? hexFallback}) {
     switch (categoryId) {
       case 'academic':
         return academic;
@@ -74,6 +74,14 @@ class AppColors {
       case 'rest':
         return rest;
       default:
+        if (hexFallback != null && hexFallback.isNotEmpty) {
+          final hex = hexFallback.replaceAll('#', '');
+          final parsed = int.tryParse(
+            hex.length == 6 ? 'FF$hex' : hex,
+            radix: 16,
+          );
+          if (parsed != null) return Color(parsed);
+        }
         return unplanned;
     }
   }

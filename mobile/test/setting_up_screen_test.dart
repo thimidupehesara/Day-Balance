@@ -1,3 +1,5 @@
+import 'package:day_balance/core/constants/categories.dart';
+
 import 'dart:async';
 
 import 'package:dio/dio.dart';
@@ -15,6 +17,10 @@ class FakeOnboardingRepository extends OnboardingRepository {
   int saveCount = 0;
   Completer<void>? pending;
   FakeOnboardingRepository() : super(Dio());
+  @override
+  Future<List<Category>> getAvailableCategories() async => kCategories;
+  @override
+  Future<List<String>> getUserCategories() async => [];
   @override
   Future<List<String>> updateUserCategories(List<String> categoryIds) async {
     saveCount++;

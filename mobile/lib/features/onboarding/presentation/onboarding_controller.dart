@@ -123,22 +123,48 @@ class OnboardingState {
 }
 
 class OnboardingController extends Notifier<OnboardingState> {
+  bool _categoriesLoaded = false;
+  Future<void>? _categoryLoad;
+  final _selectionEdits = <String, bool>{};
+  final _createdCategories = <String, Category>{};
+
   @override
   OnboardingState build() => const OnboardingState();
 
-  Future<void> loadAvailableCategories() async {
+  Future<void> loadAvailableCategories() {
+    return _categoryLoad ??= _loadCategories().whenComplete(() {
+      _categoryLoad = null;
+    });
+  }
+
+  Future<void> _loadCategories() async {
     try {
-      final available = await ref
-          .read(onboardingRepositoryProvider)
-          .getAvailableCategories();
+      final repo = ref.read(onboardingRepositoryProvider);
+      final available = await repo.getAvailableCategories();
+      final saved = await repo.getUserCategories();
       if (!ref.mounted) return;
-      // A creation may finish while this earlier request is still in flight.
-      final merged = {for (final c in available) c.id: c};
-      for (final c in state.availableCategories) {
-        if (c.id.startsWith('custom:')) merged.putIfAbsent(c.id, () => c);
+      // Successful creations are authoritative too, even if a GET began earlier.
+      final merged = {
+        for (final c in available) c.id: c,
+        ..._createdCategories,
+      };
+      final selected = _categoriesLoaded
+          ? {...state.selectedCategories}
+          : (saved.isEmpty
+                ? available.map((c) => c.id).toSet()
+                : saved.toSet());
+      // Preserve explicit edits made while loading or after a failed request.
+      for (final edit in _selectionEdits.entries) {
+        if (edit.value) {
+          selected.add(edit.key);
+        } else {
+          selected.remove(edit.key);
+        }
       }
+      _categoriesLoaded = true;
       state = state.copyWith(
         availableCategories: merged.values.toList(),
+        selectedCategories: selected,
         clearError: true,
       );
     } catch (_) {
@@ -166,9 +192,14 @@ class OnboardingController extends Notifier<OnboardingState> {
             color: color,
           );
       if (!ref.mounted) return false;
+      _createdCategories[category.id] = category;
+      _selectionEdits[category.id] = true;
       state = state.copyWith(
         isLoading: false,
-        availableCategories: [...state.availableCategories, category],
+        availableCategories: {
+          for (final c in state.availableCategories) c.id: c,
+          category.id: category,
+        }.values.toList(),
         selectedCategories: {...state.selectedCategories, category.id},
       );
       return true;
@@ -221,6 +252,7 @@ class OnboardingController extends Notifier<OnboardingState> {
     } else {
       updated.add(categoryId);
     }
+    _selectionEdits[categoryId] = updated.contains(categoryId);
     state = state.copyWith(selectedCategories: updated);
   }
 
@@ -262,6 +294,9 @@ class OnboardingController extends Notifier<OnboardingState> {
   }
 
   Future<bool> completeOnboarding() async {
+    // Never overwrite saved selections with defaults after a failed initial read.
+    if (!_categoriesLoaded) await loadAvailableCategories();
+    if (!ref.mounted || !_categoriesLoaded) return false;
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final repo = ref.read(onboardingRepositoryProvider);
@@ -279,6 +314,9 @@ class OnboardingController extends Notifier<OnboardingState> {
   /// Full save of all onboarding preferences:
   /// wake time, bedtime, routine minutes, categories, and onboardingDone = true.
   Future<bool> completeFullOnboarding() async {
+    // Never overwrite saved selections with defaults after a failed initial read.
+    if (!_categoriesLoaded) await loadAvailableCategories();
+    if (!ref.mounted || !_categoriesLoaded) return false;
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final repo = ref.read(onboardingRepositoryProvider);
