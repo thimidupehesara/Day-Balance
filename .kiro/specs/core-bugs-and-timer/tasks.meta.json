@@ -1,0 +1,463 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 Verify git status is clean": [
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298834820
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298843130
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298847856
+      }
+    ],
+    "1.2 Switch to main and pull latest": [
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298835918
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298852583
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298870195
+      }
+    ],
+    "1.3 Create branch fix/core-bugs-and-timer from main": [
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298835959
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298875931
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298885503
+      }
+    ],
+    "2.1 Backend: add GET /api/categories/mine route already exists; verify getAvailableCategories used in plan flow only returns user-selected categories": [
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298836012
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298907963
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798300271433
+      }
+    ],
+    "2.2 Backend: in plan_screen / plan_controller, fix initPlanForToday to filter availableCategories to only selectedCategoryIds (never fall back to all categories)": [
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298836069
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798300276190
+      }
+    ],
+    "2.3 Mobile: fix plan_controller.dart — when userCategories is empty, do NOT fall back to all available; keep empty list (plan screen should show 0 categories until user selects some)": [
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298836155
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798300276922
+      }
+    ],
+    "2.4 Mobile: fix edit_plan_screen/controller to also filter to user categories": [
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298836191
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798300281589
+      }
+    ],
+    "2.5 Add/update test: plan_screen_test.dart — verify 3-category selection shows only 3 items": [
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298836227
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798300282293
+      }
+    ],
+    "3.1 Mobile: remove _buildInsightCard call and the insightLine getter from SummaryState/SummaryController": [
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298836268
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298916768
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798300287206
+      }
+    ],
+    "3.2 Mobile: update header subtitle to show \"Today's Summary\" with date clearly (e.g. \"Today's Summary · Wednesday, 14 Oct\")": [
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298836306
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798300287754
+      }
+    ],
+    "3.3 Mobile: fix layout spacing — reduce excess vertical padding, ensure content fits standard phone viewport without dead whitespace": [
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298836363
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798300292325
+      }
+    ],
+    "3.4 Update summary_screen_test.dart to no longer expect the insight card text": [
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298836400
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798300292863
+      }
+    ],
+    "4.1 Extract shared selectPlanItemWithCategory(tx, userId, planItemId?) helper used by getStatus, startTimer, pauseTimer": [
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298836433
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298928822
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798300297843
+      }
+    ],
+    "4.2 In startTimer: combine the candidates select+start into at most 4 total queries inside the transaction (lock + join-select + CTE start + optional pause CTE)": [
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298836471
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798300302645
+      }
+    ],
+    "4.3 In pauseTimer: at most 3 queries (lock + join-select + CTE pause)": [
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298836506
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798300302979
+      }
+    ],
+    "4.4 Keep all existing timer-math.test.ts passing; add unit tests for any new pure helper functions": [
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298836542
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798300307569
+      }
+    ],
+    "5.1 Remove any \"Saving your timer\" blocking UI from today_screen and active_timer_screen": [
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298836586
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798300321294
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798300872403
+      }
+    ],
+    "5.2 Confirm startTimer/pauseTimer already use optimistic updates (they do — verify no blocking await before state update)": [
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298836639
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798300877944
+      }
+    ],
+    "5.3 Add debounce guard: if isSyncing==true, ignore duplicate taps (already guarded — verify and document)": [
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298836675
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798300883974
+      }
+    ],
+    "5.4 On background sync failure: show brief non-blocking SnackBar with retry; confirm _recoverFailedAction already does this": [
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298836710
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798300884616
+      }
+    ],
+    "6.1 Add calculateResetWipedSeconds pure helper in time-calculations.ts (running timer: now-startedAt + all closed entries; paused: sum closed entries only)": [
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298836747
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798300339645
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798300872802
+      }
+    ],
+    "6.2 Add TimerService.resetTimer(userId, planItemId) — single transaction: lock user, fetch item+entries, compute wiped, DELETE time_entries WHERE plan_item_id=?, UPDATE plan_items SET remaining=planned, started_at=NULL, UPDATE daily_plans SET waking_seconds=GREATEST(0, waking_seconds-wiped)": [
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298836785
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798300879182
+      }
+    ],
+    "6.3 Add POST /api/timer/:planItemId/reset route in timer.router.ts with auth + ownership check": [
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298836823
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798300889538
+      }
+    ],
+    "6.4 Add unit tests for calculateResetWipedSeconds (running, paused, zero-time no-op, clamp at 0)": [
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298836859
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798300890120
+      }
+    ],
+    "7.1 Add resetTimer(planItemId) to TodayController with optimistic UI (set remainingSeconds=plannedSeconds, startedAt=null, clear activeItemId, deduct wiped from wakingSeconds instantly)": [
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298836922
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798300913342
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798301106545
+      }
+    ],
+    "7.2 Add resetTimer(planItemId) method to TimerRepository calling POST /api/timer/:planItemId/reset": [
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298836960
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798301111418
+      }
+    ],
+    "7.3 Add Reset button to active_timer_screen — disabled when no time used and not running; on tap show confirmation dialog with wiped time and category name": [
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298836998
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798301111986
+      }
+    ],
+    "7.4 On confirm: optimistic update then background sync; on failure: snackbar with retry": [
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298837040
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798301116735
+      }
+    ],
+    "8.1 Run npx tsc --noEmit in backend/": [
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298837075
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798301128186
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798301269927
+      }
+    ],
+    "8.2 Run npm test in backend/": [
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298837111
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798301274688
+      }
+    ],
+    "8.3 Run npm run build in backend/": [
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298837156
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798301274896
+      }
+    ],
+    "8.4 Run flutter analyze in mobile/": [
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298837207
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798301279522
+      }
+    ],
+    "8.5 Run flutter test in mobile/": [
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298837283
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798301279716
+      }
+    ],
+    "8.6 Update docs/PROGRESS.md (at most 3 lines)": [
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798298837319
+      },
+      {
+        "executionId": "ea88f383-8496-4885-acd1-790f908e4cc0",
+        "chatSessionId": "sess_f7ff9f9d-28c2-463c-b9b5-91a432c5a1ba",
+        "timestamp": 1798301284439
+      }
+    ]
+  }
+}
