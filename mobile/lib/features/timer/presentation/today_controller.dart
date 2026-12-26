@@ -357,6 +357,7 @@ class TodayController extends Notifier<TodayTimerState> {
     } catch (_) {}
   }
 
+  // Optimistic: state updated before API call. Duplicate taps blocked by isSyncing guard.
   Future<void> startTimer(String planItemId) async {
     if (state.isSyncing ||
         state.needsReconcile ||
@@ -489,6 +490,67 @@ class TodayController extends Notifier<TodayTimerState> {
         !state.needsReconcile &&
         state.activeItemId == null &&
         state.errorMessage == null;
+  }
+
+  Future<void> resetTimer(String planItemId) async {
+    if (state.isSyncing || state.needsReconcile) return;
+    final item = state.items.where((i) => i.id == planItemId).firstOrNull;
+    if (item == null) return;
+
+    final before = state.copyWith(now: ref.read(timerNowProvider)());
+    _revision++;
+
+    // Optimistic: wipe time for this item, deduct wiped seconds from wakingSeconds
+    final wasRunning = before.isItemRunning(item);
+    final remaining = before.getRemainingSecondsForItem(item);
+    final wipedSeconds = wasRunning
+        ? (item.plannedSeconds - remaining)
+        : (item.plannedSeconds - item.remainingSeconds);
+
+    final newWakingSeconds =
+        (before.wakingSeconds - wipedSeconds).clamp(0, before.wakingSeconds).toInt();
+
+    final updatedItems = before.items.map((i) {
+      if (i.id == planItemId) {
+        return i.copyWith(
+          remainingSeconds: i.plannedSeconds,
+          clearStartedAt: true,
+        );
+      }
+      return i;
+    }).toList();
+
+    state = before.copyWith(
+      items: updatedItems,
+      wakingSeconds: newWakingSeconds,
+      clearActiveItem: wasRunning,
+      isSyncing: true,
+      isLoading: false,
+      clearError: true,
+    );
+
+    try {
+      final result =
+          await ref.read(timerRepositoryProvider).resetTimer(planItemId);
+      if (!ref.mounted) return;
+      // Reconcile with server values
+      final serverItems = state.items.map((i) {
+        if (i.id == planItemId) return result.planItem;
+        return i;
+      }).toList();
+      state = state.copyWith(
+        items: serverItems,
+        wakingSeconds: result.newWakingSeconds,
+        clearActiveItem: wasRunning,
+        isSyncing: false,
+        isOffline: false,
+        serverOffset: result.serverTime.difference(ref.read(timerNowProvider)()),
+        now: ref.read(timerNowProvider)(),
+      );
+      await _persist();
+    } catch (_) {
+      await _recoverFailedAction(before);
+    }
   }
 
   Future<void> _syncNotification() async {

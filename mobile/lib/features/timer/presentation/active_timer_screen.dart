@@ -304,6 +304,25 @@ class _ActiveTimerScreenState extends ConsumerState<ActiveTimerScreen> {
         textAlign: TextAlign.center,
         style: TextStyle(color: AppColors.secondary, fontSize: 12),
       ),
+      const SizedBox(height: 8),
+      OutlinedButton.icon(
+        onPressed: (busy || (used == 0 && !running))
+            ? null
+            : () => _confirmReset(item, used, running, state, controller),
+        icon: const Icon(Icons.restart_alt_rounded, size: 18),
+        label: const Text('Reset timer'),
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(double.infinity, 48),
+          foregroundColor: AppColors.error,
+          side: const BorderSide(color: AppColors.error),
+        ),
+      ),
+      const SizedBox(height: 4),
+      Text(
+        'Clears all tracked time for ${item.categoryName} and deducts it from your day.',
+        textAlign: TextAlign.center,
+        style: const TextStyle(color: AppColors.secondary, fontSize: 11),
+      ),
       if (state.notificationMessage != null) ...[
         const SizedBox(height: 16),
         Text(
@@ -358,6 +377,39 @@ class _ActiveTimerScreenState extends ConsumerState<ActiveTimerScreen> {
         ),
       ],
     ];
+  }
+
+  void _confirmReset(
+    PlanItemModel item,
+    int usedSeconds,
+    bool isRunning,
+    TodayTimerState state,
+    TodayController controller,
+  ) {
+    final usedStr = TodayTimerState.formatShort(usedSeconds);
+    showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Reset ${item.categoryName}?'),
+        content: Text(
+          'This clears $usedStr from ${item.categoryName} and deducts that time from your hours left today. This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: TextButton.styleFrom(foregroundColor: AppColors.error),
+            child: const Text('Reset'),
+          ),
+        ],
+      ),
+    ).then((confirmed) {
+      if (confirmed != true || !mounted) return;
+      controller.resetTimer(item.id);
+    });
   }
 
   void _chooseCategory(
