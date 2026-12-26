@@ -51,6 +51,7 @@ class PlanItemModel {
     int? plannedSeconds,
     int? remainingSeconds,
     DateTime? startedAt,
+    bool clearStartedAt = false,
   }) {
     return PlanItemModel(
       id: id ?? this.id,
@@ -62,9 +63,22 @@ class PlanItemModel {
       categoryIcon: categoryIcon ?? this.categoryIcon,
       plannedSeconds: plannedSeconds ?? this.plannedSeconds,
       remainingSeconds: remainingSeconds ?? this.remainingSeconds,
-      startedAt: startedAt ?? this.startedAt,
+      startedAt: clearStartedAt ? null : startedAt ?? this.startedAt,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'dailyPlanId': dailyPlanId,
+    'categoryId': categoryId,
+    'categoryName': categoryName,
+    'categoryDescription': categoryDescription,
+    'categoryColor': categoryColor,
+    'categoryIcon': categoryIcon,
+    'plannedSeconds': plannedSeconds,
+    'remainingSeconds': remainingSeconds,
+    'startedAt': startedAt?.toIso8601String(),
+  };
 }
 
 class DailyPlanModel {

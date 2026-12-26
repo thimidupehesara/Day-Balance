@@ -3,8 +3,6 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_colors.dart';
 import 'app_progress_bar.dart';
 
-/// Category card widget for Today home screen matching Figma 09 designs:
-/// supports idle/paused, actively running, and overtime states.
 class CategoryTimerCard extends StatelessWidget {
   final String categoryName;
   final Color categoryColor;
@@ -13,11 +11,12 @@ class CategoryTimerCard extends StatelessWidget {
   final double progress;
   final bool isRunning;
   final bool isOvertime;
+  final bool isBusy;
+  final bool hasUsedTime;
   final String? overtimeText;
   final String? usedText;
   final VoidCallback onAction;
   final VoidCallback? onTap;
-
   const CategoryTimerCard({
     super.key,
     required this.categoryName,
@@ -27,6 +26,8 @@ class CategoryTimerCard extends StatelessWidget {
     required this.progress,
     this.isRunning = false,
     this.isOvertime = false,
+    this.isBusy = false,
+    this.hasUsedTime = false,
     this.overtimeText,
     this.usedText,
     required this.onAction,
@@ -35,254 +36,172 @@ class CategoryTimerCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (isRunning) {
-      return _buildRunningOrOvertimeCard(context);
-    }
-    return _buildIdleCard(context);
-  }
-
-  /// Running / Overtime expanded active card
-  Widget _buildRunningOrOvertimeCard(BuildContext context) {
-    final borderColor = isOvertime ? AppColors.error : AppColors.primarySage;
-    final backgroundColor = isOvertime
-        ? AppColors.errorContainer
-        : Color.alphaBlend(
-            categoryColor.withValues(alpha: .12),
-            AppColors.surface,
-          );
-    final statusColor = isOvertime ? AppColors.error : AppColors.primarySage;
-    final statusText = isOvertime ? 'OVERTIME' : '● RUNNING';
-    final timerTextColor = isOvertime ? AppColors.error : AppColors.text;
-    final timerDisplay = isOvertime
-        ? (overtimeText ?? remainingText)
-        : remainingText;
-    final subText = isOvertime && usedText != null
-        ? 'Planned $plannedText · $usedText used'
-        : 'Planned $plannedText · remaining';
-
-    final card = Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: backgroundColor,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: borderColor, width: 1.5),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Header: Category name + Running/Overtime status
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                categoryName,
-                style: const TextStyle(
-                  color: AppColors.text,
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              Text(
-                statusText,
-                style: TextStyle(
-                  color: statusColor,
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 0.5,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-
-          // Timer & Pause CTA Row
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    timerDisplay,
-                    style: TextStyle(
-                      color: timerTextColor,
-                      fontSize: isOvertime ? 24 : 30,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: isOvertime ? 0.5 : -0.5,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subText,
-                    style: const TextStyle(
-                      color: AppColors.secondary,
-                      fontSize: 11,
-                    ),
-                  ),
-                ],
-              ),
-
-              // Pause button (>=48dp touch target)
-              Semantics(
-                button: true,
-                label: 'Pause timer for $categoryName',
-                child: InkWell(
-                  onTap: onAction,
-                  borderRadius: BorderRadius.circular(100),
-                  child: Container(
-                    height: 44,
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: AppColors.primarySage,
-                      borderRadius: BorderRadius.circular(100),
-                    ),
-                    child: const Text(
-                      'Pause',
-                      style: TextStyle(
-                        color: AppColors.textOnPrimary,
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-
-          // Progress bar
-          AppProgressBar(
-            progress: progress,
-            fillColor: isOvertime ? AppColors.error : AppColors.primarySage,
-          ),
-        ],
-      ),
-    );
-
-    if (onTap != null) {
-      return Material(
+    final action = isRunning
+        ? 'Pause'
+        : hasUsedTime
+        ? 'Resume'
+        : 'Start';
+    final color = isOvertime ? AppColors.error : AppColors.primarySage;
+    final time = isOvertime ? overtimeText ?? remainingText : remainingText;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
         color: Colors.transparent,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(16),
-          child: card,
-        ),
-      );
-    }
-    return card;
-  }
-
-  /// Idle / Paused category card
-  Widget _buildIdleCard(BuildContext context) {
-    final idleCard = Container(
-      margin: const EdgeInsets.only(bottom: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        children: [
-          // Category color accent bar
-          Container(
-            width: 4,
-            height: 40,
+          borderRadius: BorderRadius.circular(20),
+          child: AnimatedContainer(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 180),
+            padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: categoryColor,
-              borderRadius: BorderRadius.circular(4),
+              color: isRunning
+                  ? Color.alphaBlend(
+                      categoryColor.withValues(alpha: .1),
+                      AppColors.surface,
+                    )
+                  : AppColors.surface,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: isRunning || isOvertime
+                    ? color
+                    : AppColors.outline.withValues(alpha: .25),
+              ),
             ),
-          ),
-          const SizedBox(width: 12),
-
-          // Name & Planned time
-          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  categoryName,
-                  style: const TextStyle(
-                    color: AppColors.text,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                  ),
+                Row(
+                  children: [
+                    Container(
+                      width: 4,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        color: categoryColor,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        categoryName,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.text,
+                        ),
+                      ),
+                    ),
+                    if (isRunning)
+                      const Padding(
+                        padding: EdgeInsets.only(left: 8),
+                        child: Icon(
+                          Icons.graphic_eq,
+                          color: AppColors.primarySage,
+                          size: 20,
+                        ),
+                      ),
+                  ],
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  'Planned $plannedText',
-                  style: const TextStyle(
-                    color: AppColors.secondary,
-                    fontSize: 11,
+                const SizedBox(height: 10),
+                if (isRunning || isOvertime) ...[
+                  Text(
+                    isOvertime
+                        ? (isRunning ? 'OVERTIME' : 'PAUSED · OVERTIME')
+                        : '● RUNNING',
+                    style: TextStyle(
+                      color: color,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: .5,
+                    ),
                   ),
+                  const SizedBox(height: 6),
+                ],
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final stacked =
+                        constraints.maxWidth < 290 ||
+                        MediaQuery.textScalerOf(context).scale(14) > 18;
+                    final detail = Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          time,
+                          style: TextStyle(
+                            color: isOvertime
+                                ? AppColors.error
+                                : AppColors.text,
+                            fontSize: isRunning ? 30 : 24,
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          isOvertime
+                              ? 'Planned $plannedText · ${usedText ?? ''} used'
+                              : 'Planned $plannedText',
+                          style: const TextStyle(
+                            color: AppColors.secondary,
+                            fontSize: 12,
+                          ),
+                        ),
+                        if (!isOvertime)
+                          const Text(
+                            'remaining',
+                            style: TextStyle(
+                              color: AppColors.secondary,
+                              fontSize: 12,
+                            ),
+                          ),
+                      ],
+                    );
+                    final button = FilledButton.tonalIcon(
+                      onPressed: isBusy ? null : onAction,
+                      icon: Icon(
+                        isRunning
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
+                        size: 20,
+                      ),
+                      label: Text(action),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(100, 48),
+                      ),
+                    );
+                    return stacked
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              detail,
+                              const SizedBox(height: 12),
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: button,
+                              ),
+                            ],
+                          )
+                        : Row(
+                            children: [
+                              Expanded(child: detail),
+                              const SizedBox(width: 12),
+                              button,
+                            ],
+                          );
+                  },
+                ),
+                const SizedBox(height: 14),
+                AppProgressBar(
+                  progress: progress,
+                  fillColor: isOvertime ? AppColors.error : categoryColor,
                 ),
               ],
             ),
           ),
-
-          // Remaining time
-          Flexible(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  remainingText,
-                  style: const TextStyle(
-                    color: AppColors.text,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: [FontFeature.tabularFigures()],
-                  ),
-                ),
-                const Text(
-                  'remaining',
-                  style: TextStyle(color: AppColors.secondary, fontSize: 10),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 14),
-
-          // Start CTA button (with >=48dp touch target)
-          Semantics(
-            button: true,
-            label: 'Start timer for $categoryName',
-            child: InkWell(
-              onTap: onAction,
-              borderRadius: BorderRadius.circular(8),
-              child: Container(
-                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                alignment: Alignment.center,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: const Text(
-                  'Start',
-                  style: TextStyle(
-                    color: AppColors.primarySage,
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
-
-    if (onTap != null) {
-      return Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(12),
-          child: idleCard,
-        ),
-      );
-    }
-    return idleCard;
   }
 }

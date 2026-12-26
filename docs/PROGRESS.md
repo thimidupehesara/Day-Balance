@@ -24,11 +24,11 @@
 | Product launch trailer | Done; landscape, silent, and portrait exports verified | `trailer/` |
 
 ## Next Step
-- Run live end-to-end device/API flow verification against Neon dev branch from `Day-Balance` on `feature/merge-redesign`.
+- Verify timer recovery and zero-time alerts on an Android phone, then finalize daily schedule/time-zone requirements before schema changes.
 
 ## Known Issues
-- 2026-12-03: Redesigned UI merged into `Day-Balance` (`feature/merge-redesign`); live Neon API/device runtime flow remains unverified (offline tests only).
+- 2026-12-03: Responsive timer actions, saved recovery, Analog/Digital views and Today controls implemented on `feature/timer-experience`; live API/concurrency/overnight checks passed and test accounts were cleaned up; phone verification remains pending.
 - Trailer feature-branch creation was denied; deliverables remain local and uncommitted.
-- Local notifications for category timer reaching zero are not wired into the app yet.
+- Android zero-time alarms are wired with permission handling and an inexact fallback; delivery/sound under device battery restrictions still needs a connected phone.
 - Neon Object Storage S3 client requires `forcePathStyle: true` due to path-style addressing.
 - Auth endpoints enforce rate-limiting (15 req/15 min in prod, relaxed in development/test).
