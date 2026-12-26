@@ -35,7 +35,6 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
     final controller = ref.read(planControllerProvider.notifier);
 
     final displayCategories = state.availableCategories.where((cat) {
-      if (state.selectedCategoryIds.isEmpty) return true;
       return state.selectedCategoryIds.contains(cat.id);
     }).toList();
 
