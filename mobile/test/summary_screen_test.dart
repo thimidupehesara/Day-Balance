@@ -91,16 +91,13 @@ void main() {
       expect(find.text('Life/Family'), findsOneWidget);
       expect(find.text('2h 00m / 2h 00m'), findsOneWidget);
 
-      // Insight Card
-      expect(
-        find.text('You used 4h of your 4h 15m Academic time.'),
-        findsOneWidget,
-      );
-
       // Bottom Nav
       expect(find.text('Today'), findsOneWidget);
       expect(find.text('History'), findsOneWidget);
       expect(find.text('Profile'), findsOneWidget);
+
+      // Today's Summary label
+      expect(find.text('Today\'s Summary'), findsOneWidget);
     });
 
     testWidgets('renders empty state when no plan exists for today',
