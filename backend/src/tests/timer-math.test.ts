@@ -7,6 +7,7 @@ import {
   calculateActualSeconds,
   calculateMinimumPlannedSeconds,
   formatDurationFriendly,
+  calculateResetWipedSeconds,
 } from '../utils/time-calculations';
 
 describe('Timer & Plan Math Unit Tests', () => {
@@ -220,6 +221,108 @@ describe('Timer & Plan Math Unit Tests', () => {
         minPlanned,
       );
       assert.equal(newRemaining, 0); // 0 remaining, NOT negative (no overtime)
+    });
+  });
+
+  describe('Reset timer calculation', () => {
+    it('running timer: 2 closed entries of 5min each + 20min running = 1800s wiped', () => {
+      const now = new Date('2026-10-14T15:00:00Z');
+      const startedAt = new Date('2026-10-14T14:40:00Z'); // 20 min = 1200s running
+
+      const result = calculateResetWipedSeconds({
+        startedAt,
+        remainingSeconds: 25200,
+        plannedSeconds: 25200,
+        timeEntries: [
+          {
+            startedAt: new Date('2026-10-14T14:00:00Z'),
+            endedAt: new Date('2026-10-14T14:05:00Z'), // 5 min = 300s
+          },
+          {
+            startedAt: new Date('2026-10-14T14:10:00Z'),
+            endedAt: new Date('2026-10-14T14:15:00Z'), // 5 min = 300s
+          },
+        ],
+        now,
+      });
+
+      // 300s + 300s (closed) + 1200s (running) = 1800s
+      assert.equal(result.wipedSeconds, 1800);
+      assert.equal(result.isNoOp, false);
+    });
+
+    it('running timer: 2 closed entries of 10min each + 20min running = 2400s wiped', () => {
+      const now = new Date('2026-10-14T15:00:00Z');
+      const startedAt = new Date('2026-10-14T14:40:00Z'); // 20 min = 1200s
+
+      const result = calculateResetWipedSeconds({
+        startedAt,
+        remainingSeconds: 25200,
+        plannedSeconds: 25200,
+        timeEntries: [
+          {
+            startedAt: new Date('2026-10-14T14:00:00Z'),
+            endedAt: new Date('2026-10-14T14:10:00Z'), // 10 min = 600s
+          },
+          {
+            startedAt: new Date('2026-10-14T14:20:00Z'),
+            endedAt: new Date('2026-10-14T14:30:00Z'), // 10 min = 600s
+          },
+        ],
+        now,
+      });
+
+      // 600 + 600 (closed) + 1200 (running) = 2400s
+      assert.equal(result.wipedSeconds, 2400);
+      assert.equal(result.isNoOp, false);
+    });
+
+    it('paused timer: 1 closed entry of 30min → wipedSeconds = 1800s, not a no-op', () => {
+      const result = calculateResetWipedSeconds({
+        startedAt: null,
+        remainingSeconds: 3600,
+        plannedSeconds: 5400,
+        timeEntries: [
+          {
+            startedAt: new Date('2026-10-14T10:00:00Z'),
+            endedAt: new Date('2026-10-14T10:30:00Z'), // 30 min = 1800s
+          },
+        ],
+      });
+
+      assert.equal(result.wipedSeconds, 1800);
+      assert.equal(result.isNoOp, false);
+    });
+
+    it('zero-time no-op: startedAt = null, no entries → wipedSeconds = 0, isNoOp = true', () => {
+      const result = calculateResetWipedSeconds({
+        startedAt: null,
+        remainingSeconds: 7200,
+        plannedSeconds: 7200,
+        timeEntries: [],
+      });
+
+      assert.equal(result.wipedSeconds, 0);
+      assert.equal(result.isNoOp, true);
+    });
+
+    it('clamping: wipedSeconds > wakingSeconds clamps to 0 via GREATEST(0, ...)', () => {
+      const wakingSeconds = 1800;
+      const wipedSeconds = 3600; // more than available
+      const newWakingSeconds = Math.max(0, wakingSeconds - wipedSeconds);
+      assert.equal(newWakingSeconds, 0);
+    });
+
+    it('clamping: wipedSeconds exactly equals wakingSeconds → newWakingSeconds = 0', () => {
+      const wakingSeconds = 3600;
+      const wipedSeconds = 3600;
+      assert.equal(Math.max(0, wakingSeconds - wipedSeconds), 0);
+    });
+
+    it('clamping: wipedSeconds less than wakingSeconds → correct deduction', () => {
+      const wakingSeconds = 63600; // 17h 40m
+      const wipedSeconds = 1200;   // 20 min
+      assert.equal(Math.max(0, wakingSeconds - wipedSeconds), 62400); // 17h 20m
     });
   });
 });

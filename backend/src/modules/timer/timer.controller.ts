@@ -1,4 +1,4 @@
-import { Request, Response, NextFunction } from 'express';
+import { Request, Response, NextFunction, RequestHandler } from 'express';
 import { ZodError } from 'zod';
 import { TimerService } from './timer.service';
 import {
@@ -154,4 +154,31 @@ export class TimerController {
       next(err);
     }
   }
+
+  static reset: RequestHandler = async (req, res, next) => {
+    try {
+      const userId = (req as any).userId;
+      const planItemId = req.params['planItemId'] as string;
+      if (!planItemId) {
+        res.status(400).json({ error: 'planItemId required' });
+        return;
+      }
+      if (!userId) {
+        res.status(401).json({ error: 'Unauthorized' });
+        return;
+      }
+      const result = await TimerService.resetTimer(userId, planItemId);
+      res.json({
+        data: {
+          planItem: result.planItem,
+          wipedSeconds: result.wipedSeconds,
+          newWakingSeconds: result.newWakingSeconds,
+          serverTime: result.serverTime,
+          isNoOp: result.isNoOp,
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  };
 }

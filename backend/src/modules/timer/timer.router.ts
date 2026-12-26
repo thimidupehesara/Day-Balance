@@ -11,5 +11,6 @@ router.post('/start', TimerController.start);
 router.post('/pause', TimerController.pause);
 router.post('/resume', TimerController.resume);
 router.get('/status', TimerController.getStatus);
+router.post('/:planItemId/reset', TimerController.reset);
 
 export { router as timerRouter };
