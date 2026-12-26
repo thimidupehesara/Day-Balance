@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../core/network/dio_provider.dart';
 import '../../planning/domain/plan_model.dart';
 
@@ -9,6 +10,7 @@ class TimerStatusResponse {
   final String? planDate;
   final PlanItemModel? activeItem;
   final List<PlanItemModel> items;
+  final int? wakingSeconds;
 
   const TimerStatusResponse({
     required this.serverTime,
@@ -16,6 +18,7 @@ class TimerStatusResponse {
     this.planDate,
     this.activeItem,
     required this.items,
+    this.wakingSeconds,
   });
 
   factory TimerStatusResponse.fromJson(Map<String, dynamic> json) {
@@ -26,6 +29,7 @@ class TimerStatusResponse {
       serverTime: json['serverTime'] as String,
       planId: json['planId'] as String?,
       planDate: json['planDate'] as String?,
+      wakingSeconds: json['wakingSeconds'] as int?,
       activeItem: activeItemJson != null
           ? PlanItemModel.fromJson(activeItemJson as Map<String, dynamic>)
           : null,
@@ -36,21 +40,41 @@ class TimerStatusResponse {
   }
 }
 
+class TimerActionResponse {
+  final PlanItemModel item;
+  final PlanItemModel? autoPausedItem;
+  final DateTime serverTime;
+  const TimerActionResponse({
+    required this.item,
+    required this.serverTime,
+    this.autoPausedItem,
+  });
+}
+
 class TimerRepository {
   final Dio _dio;
 
   TimerRepository(this._dio);
 
-  Future<PlanItemModel> startTimer(String planItemId) async {
+  Future<TimerActionResponse> startTimer(String planItemId) async {
     try {
       final response = await _dio.post(
         '/api/timer/start',
         data: {'planItemId': planItemId},
       );
 
-      final activeItemJson =
-          response.data['data']['activeItem'] as Map<String, dynamic>;
-      return PlanItemModel.fromJson(activeItemJson);
+      final data = response.data['data'] as Map<String, dynamic>;
+      return TimerActionResponse(
+        item: PlanItemModel.fromJson(
+          data['activeItem'] as Map<String, dynamic>,
+        ),
+        autoPausedItem: data['autoPausedItem'] == null
+            ? null
+            : PlanItemModel.fromJson(
+                data['autoPausedItem'] as Map<String, dynamic>,
+              ),
+        serverTime: DateTime.parse(data['serverTime'] as String),
+      );
     } on DioException catch (e) {
       final msg =
           e.response?.data?['error'] ?? e.message ?? 'Failed to start timer';
@@ -58,12 +82,19 @@ class TimerRepository {
     }
   }
 
-  Future<PlanItemModel?> pauseTimer() async {
+  Future<TimerActionResponse> pauseTimer(String planItemId) async {
     try {
-      final response = await _dio.post('/api/timer/pause');
-      final pausedJson = response.data['data']?['pausedItem'];
-      if (pausedJson == null) return null;
-      return PlanItemModel.fromJson(pausedJson as Map<String, dynamic>);
+      final response = await _dio.post(
+        '/api/timer/pause',
+        data: {'planItemId': planItemId},
+      );
+      final data = response.data['data'] as Map<String, dynamic>;
+      return TimerActionResponse(
+        item: PlanItemModel.fromJson(
+          data['pausedItem'] as Map<String, dynamic>,
+        ),
+        serverTime: DateTime.parse(data['serverTime'] as String),
+      );
     } on DioException catch (e) {
       final msg =
           e.response?.data?['error'] ?? e.message ?? 'Failed to pause timer';

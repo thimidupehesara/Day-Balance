@@ -2,8 +2,8 @@ import { config } from 'dotenv';
 config();
 
 import { db } from '../db/connection';
-import { users, planItems } from '../db/schema';
-import { eq, inArray } from 'drizzle-orm';
+import { users, planItems, timeEntries, dailyPlans } from '../db/schema';
+import { eq, inArray, and, isNotNull, isNull } from 'drizzle-orm';
 
 // ─── Typed HTTP Response Interfaces (Strict - No any / unknown) ─────────────
 
@@ -719,6 +719,27 @@ async function runCoreFlowVerification(): Promise<void> {
       throw new Error(`Expected 401 for unauthenticated request, got ${unauthRes.status}`);
     }
     console.log('✓ Unauthenticated requests rejected with 401 Unauthorized.');
+
+    // Concurrent starts must leave exactly one running item and one open entry.
+    const concurrentStarts = await Promise.all([itemA.id, itemB.id, itemA.id, itemB.id, itemA.id].map(planItemId =>
+      fetch(`${BASE_URL}/api/timer/start`, { method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokenA}` },
+        body: JSON.stringify({ planItemId }) })));
+    if (concurrentStarts.some(response => !response.ok)) throw new Error('Concurrent start failed');
+    const running = await db.select().from(planItems).where(and(eq(planItems.userId, userAId), isNotNull(planItems.startedAt)));
+    const openEntries = await db.select().from(timeEntries).where(and(eq(timeEntries.userId, userAId), isNull(timeEntries.endedAt)));
+    if (running.length !== 1 || openEntries.length !== 1 || openEntries[0].planItemId !== running[0].id) {
+      throw new Error('Concurrent starts violated the single running session rule');
+    }
+    // Reopening after midnight must still reveal an ongoing previous-day session.
+    const yesterday = new Date(Date.now() - 86400000).toISOString().split('T')[0];
+    await db.update(dailyPlans).set({ planDate: yesterday }).where(and(eq(dailyPlans.id, planA.id), eq(dailyPlans.userId, userAId)));
+    const overnightResponse = await fetch(`${BASE_URL}/api/timer/status?date=${todayStr}`, { headers: { Authorization: `Bearer ${tokenA}` } });
+    const overnight = await overnightResponse.json() as { data: { planId: string | null; activeItem: { id: string } | null } };
+    if (!overnightResponse.ok || overnight.data.planId !== null || overnight.data.activeItem?.id !== running[0].id) {
+      throw new Error('Overnight running session was lost from status');
+    }
+    console.log('✓ Concurrent starts and overnight recovery verified.');
 
     console.log('\n================================================================');
     console.log('  🎉 ALL 10 CORE FLOW RULES VERIFIED LIVE VIA HTTP ENDPOINTS!   ');

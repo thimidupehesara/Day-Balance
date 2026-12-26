@@ -127,7 +127,7 @@ class EditPlanController extends Notifier<EditPlanState> {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final todayState = ref.read(todayControllerProvider);
-      final todayItems = todayState.items;
+      final todayItems = todayState.currentPlanItems;
 
       String? runningCatName;
       final categoryItems = <EditPlanCategoryItem>[];

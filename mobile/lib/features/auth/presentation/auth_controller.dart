@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/auth_repository.dart';
 import '../domain/user_model.dart';
 import '../../onboarding/presentation/onboarding_controller.dart';
+import '../../timer/presentation/today_controller.dart';
+import '../../../core/notifications/notification_service.dart';
+import '../../timer/data/timer_store.dart';
 
 class AuthState {
   final bool isLoading;
@@ -34,6 +37,9 @@ class AuthController extends Notifier<AuthState> {
     try {
       final repository = ref.read(authRepositoryProvider);
       final user = await repository.login(email: email, password: password);
+      ref.invalidate(todayControllerProvider);
+      ref.invalidate(timerStoreProvider);
+      await ref.read(timerAlertsProvider).cancel();
       ref.invalidate(onboardingControllerProvider);
       state = state.copyWith(isLoading: false, user: user);
       return true;
@@ -57,6 +63,9 @@ class AuthController extends Notifier<AuthState> {
         password: password,
         displayName: displayName,
       );
+      ref.invalidate(todayControllerProvider);
+      ref.invalidate(timerStoreProvider);
+      await ref.read(timerAlertsProvider).cancel();
       ref.invalidate(onboardingControllerProvider);
       state = state.copyWith(isLoading: false, user: user);
       return true;
@@ -68,6 +77,9 @@ class AuthController extends Notifier<AuthState> {
   }
 
   Future<void> logout() async {
+    ref.invalidate(todayControllerProvider);
+    ref.invalidate(timerStoreProvider);
+    await ref.read(timerAlertsProvider).cancel();
     state = state.copyWith(isLoading: true);
     try {
       final repository = ref.read(authRepositoryProvider);

@@ -73,9 +73,7 @@ void main() {
     String? initialPlanItemId,
   }) {
     return ProviderScope(
-      overrides: [
-        todayControllerProvider.overrideWith(() => controller),
-      ],
+      overrides: [todayControllerProvider.overrideWith(() => controller)],
       child: MaterialApp(
         home: ActiveTimerScreen(initialPlanItemId: initialPlanItemId),
       ),
@@ -83,8 +81,9 @@ void main() {
   }
 
   group('ActiveTimerScreen Widget Tests', () {
-    testWidgets('renders all Figma 10_active_timer elements when running',
-        (tester) async {
+    testWidgets('renders all Figma 10_active_timer elements when running', (
+      tester,
+    ) async {
       final state = TodayTimerState(
         planId: 'plan-1',
         items: [academicItem, lifeFamilyItem, careerItem],
@@ -96,10 +95,9 @@ void main() {
 
       final controller = TestTodayController(state);
 
-      await tester.pumpWidget(createWidget(
-        state: state,
-        controller: controller,
-      ));
+      await tester.pumpWidget(
+        createWidget(state: state, controller: controller),
+      );
       await tester.pumpAndSettle();
 
       // Top bar
@@ -115,10 +113,7 @@ void main() {
       expect(find.text('remaining of 4h 00m'), findsOneWidget);
 
       // Running status line
-      expect(
-        find.text('Running since 8:26 AM · 1h 15m used'),
-        findsOneWidget,
-      );
+      expect(find.text('Running since 8:26 AM · 1h 15m used'), findsOneWidget);
 
       // Action buttons
       expect(find.text('Pause'), findsOneWidget);
@@ -134,7 +129,9 @@ void main() {
       );
     });
 
-    testWidgets('Pause button triggers controller.pauseTimer()', (tester) async {
+    testWidgets('Pause button triggers controller.pauseTimer()', (
+      tester,
+    ) async {
       final state = TodayTimerState(
         planId: 'plan-1',
         items: [academicItem, lifeFamilyItem],
@@ -146,20 +143,21 @@ void main() {
 
       final controller = TestTodayController(state);
 
-      await tester.pumpWidget(createWidget(
-        state: state,
-        controller: controller,
-      ));
+      await tester.pumpWidget(
+        createWidget(state: state, controller: controller),
+      );
       await tester.pumpAndSettle();
 
+      await tester.ensureVisible(find.text('Pause'));
       await tester.tap(find.text('Pause'));
       await tester.pump();
 
       expect(controller.pausedCalled, isTrue);
     });
 
-    testWidgets('Resume button shown when paused, and triggers startTimer()',
-        (tester) async {
+    testWidgets('Resume button shown when paused, and triggers startTimer()', (
+      tester,
+    ) async {
       final state = TodayTimerState(
         planId: 'plan-1',
         items: [academicItem, lifeFamilyItem],
@@ -169,15 +167,18 @@ void main() {
 
       final controller = TestTodayController(state);
 
-      await tester.pumpWidget(createWidget(
-        state: state,
-        controller: controller,
-        initialPlanItemId: 'item-1',
-      ));
+      await tester.pumpWidget(
+        createWidget(
+          state: state,
+          controller: controller,
+          initialPlanItemId: 'item-1',
+        ),
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('Resume'), findsOneWidget);
 
+      await tester.ensureVisible(find.text('Resume'));
       await tester.tap(find.text('Resume'));
       await tester.pump();
 
@@ -207,10 +208,9 @@ void main() {
 
       final controller = TestTodayController(state);
 
-      await tester.pumpWidget(createWidget(
-        state: state,
-        controller: controller,
-      ));
+      await tester.pumpWidget(
+        createWidget(state: state, controller: controller),
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('+0:10:00 over'), findsOneWidget);
@@ -218,47 +218,47 @@ void main() {
     });
 
     testWidgets(
-        'Tapping an other category card opens SwitchSheet and confirms switch',
-        (tester) async {
-      final state = TodayTimerState(
-        planId: 'plan-1',
-        items: [academicItem, lifeFamilyItem],
-        activeItemId: 'item-1',
-        activeStartedAt: DateTime(2026, 10, 14, 8, 26),
-        activeRemainingSeconds: 2 * 3600 + 45 * 60,
-        now: DateTime(2026, 10, 14, 8, 26),
-      );
+      'Tapping an other category card opens SwitchSheet and confirms switch',
+      (tester) async {
+        final state = TodayTimerState(
+          planId: 'plan-1',
+          items: [academicItem, lifeFamilyItem],
+          activeItemId: 'item-1',
+          activeStartedAt: DateTime(2026, 10, 14, 8, 26),
+          activeRemainingSeconds: 2 * 3600 + 45 * 60,
+          now: DateTime(2026, 10, 14, 8, 26),
+        );
 
-      tester.view.physicalSize = const Size(400, 900);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+        tester.view.physicalSize = const Size(400, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
 
-      final controller = TestTodayController(state);
+        final controller = TestTodayController(state);
 
-      await tester.pumpWidget(createWidget(
-        state: state,
-        controller: controller,
-      ));
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(
+          createWidget(state: state, controller: controller),
+        );
+        await tester.pumpAndSettle();
 
-      // Ensure visible and tap on Life/Family card under MOVE TO SOMETHING ELSE
-      await tester.ensureVisible(find.text('Life/Family'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Life/Family'));
-      await tester.pumpAndSettle();
+        // Ensure visible and tap on Life/Family card under MOVE TO SOMETHING ELSE
+        await tester.ensureVisible(find.text('Life/Family'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Life/Family'));
+        await tester.pumpAndSettle();
 
-      // Check Switch Sheet opened
-      expect(
-        find.text('Pause Academic and start Life/Family?'),
-        findsOneWidget,
-      );
+        // Check Switch Sheet opened
+        expect(
+          find.text('Pause Academic and start Life/Family?'),
+          findsOneWidget,
+        );
 
-      // Confirm switch
-      await tester.tap(find.text('Confirm'));
-      await tester.pumpAndSettle();
+        // Confirm switch
+        await tester.tap(find.text('Confirm'));
+        await tester.pumpAndSettle();
 
-      expect(controller.startedPlanItemId, equals('item-2'));
-    });
+        expect(controller.startedPlanItemId, equals('item-2'));
+      },
+    );
   });
 }

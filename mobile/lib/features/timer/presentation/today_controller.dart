@@ -1,12 +1,16 @@
 import 'dart:async';
 import 'dart:math';
+
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+
 import '../../../core/notifications/notification_service.dart';
 import '../../auth/domain/user_model.dart';
 import '../../onboarding/data/onboarding_repository.dart';
 import '../../planning/domain/plan_model.dart';
 import '../data/timer_repository.dart';
+import '../data/timer_store.dart';
 
 class TodayTimerState {
   final UserModel? user;
@@ -22,6 +26,10 @@ class TodayTimerState {
   final bool isOffline;
   final String? errorMessage;
   final Set<String> notifiedOvertimeCategories;
+  final bool isSyncing;
+  final bool needsReconcile;
+  final String? notificationMessage;
+  final String? planDate;
 
   const TodayTimerState({
     this.user,
@@ -37,9 +45,16 @@ class TodayTimerState {
     this.isOffline = false,
     this.errorMessage,
     this.notifiedOvertimeCategories = const {},
+    this.isSyncing = false,
+    this.needsReconcile = false,
+    this.notificationMessage,
+    this.planDate,
   });
 
   bool get hasPlanForToday => planId != null && items.isNotEmpty;
+
+  Iterable<PlanItemModel> get currentPlanItems =>
+      items.where((item) => item.dailyPlanId == planId);
 
   DateTime get effectiveNow => now.add(serverOffset);
 
@@ -47,7 +62,10 @@ class TodayTimerState {
   /// corrected for server clock offset.
   int getRemainingSecondsForItem(PlanItemModel item) {
     if (item.id == activeItemId && activeStartedAt != null) {
-      final elapsed = effectiveNow.difference(activeStartedAt!).inSeconds;
+      final elapsed = max(
+        0,
+        effectiveNow.difference(activeStartedAt!).inSeconds,
+      );
       return activeRemainingSeconds - elapsed;
     }
     return item.remainingSeconds;
@@ -67,18 +85,18 @@ class TodayTimerState {
   /// Total remaining seconds across all categories plus unallocated breathing room
   int get totalHoursLeftSeconds {
     if (items.isEmpty) return wakingSeconds;
-    final totalRemainingFromCategories = items.fold(0, (sum, item) {
+    final totalRemainingFromCategories = currentPlanItems.fold(0, (sum, item) {
       final rem = getRemainingSecondsForItem(item);
       return sum + (rem > 0 ? rem : 0);
     });
-    final totalPlanned = items.fold(0, (sum, item) => sum + item.plannedSeconds);
+    final totalPlanned = totalPlannedSeconds;
     final unallocatedBreathingRoom = max(0, wakingSeconds - totalPlanned);
     return totalRemainingFromCategories + unallocatedBreathingRoom;
   }
 
   /// Total planned seconds across all categories for today
   int get totalPlannedSeconds {
-    return items.fold(0, (sum, item) => sum + item.plannedSeconds);
+    return currentPlanItems.fold(0, (sum, item) => sum + item.plannedSeconds);
   }
 
   /// Format running active timer (e.g. "2:45:00")
@@ -150,16 +168,23 @@ class TodayTimerState {
     String? errorMessage,
     bool clearError = false,
     Set<String>? notifiedOvertimeCategories,
+    bool? isSyncing,
+    bool? needsReconcile,
+    String? notificationMessage,
+    bool clearNotificationMessage = false,
+    String? planDate,
   }) {
     return TodayTimerState(
       user: user ?? this.user,
       planId: clearPlanId ? null : (planId ?? this.planId),
       items: items ?? this.items,
       wakingSeconds: wakingSeconds ?? this.wakingSeconds,
-      activeItemId:
-          clearActiveItem ? null : (activeItemId ?? this.activeItemId),
-      activeStartedAt:
-          clearActiveItem ? null : (activeStartedAt ?? this.activeStartedAt),
+      activeItemId: clearActiveItem
+          ? null
+          : (activeItemId ?? this.activeItemId),
+      activeStartedAt: clearActiveItem
+          ? null
+          : (activeStartedAt ?? this.activeStartedAt),
       activeRemainingSeconds: clearActiveItem
           ? 0
           : (activeRemainingSeconds ?? this.activeRemainingSeconds),
@@ -170,171 +195,328 @@ class TodayTimerState {
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
       notifiedOvertimeCategories:
           notifiedOvertimeCategories ?? this.notifiedOvertimeCategories,
+      isSyncing: isSyncing ?? this.isSyncing,
+      needsReconcile: needsReconcile ?? this.needsReconcile,
+      notificationMessage: clearNotificationMessage
+          ? null
+          : notificationMessage ?? this.notificationMessage,
+      planDate: planDate ?? this.planDate,
     );
   }
 }
 
 class TodayController extends Notifier<TodayTimerState> {
   Timer? _ticker;
+  AppLifecycleListener? _lifecycle;
+  int _revision = 0;
+  int _fetchId = 0;
+  bool _restored = false;
+  Future<Map<String, dynamic>?>? _cacheRead;
+  Future<void> _writes = Future.value();
 
   @override
   TodayTimerState build() {
-    _startTicker();
-
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      state = state.copyWith(now: ref.read(timerNowProvider)());
+    });
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        state = state.copyWith(now: ref.read(timerNowProvider)());
+        unawaited(fetchStatus());
+      },
+    );
+    ref.listen(timerNotificationsProvider, (_, enabled) {
+      unawaited(_syncNotification());
+    });
     ref.onDispose(() {
       _ticker?.cancel();
+      _lifecycle?.dispose();
     });
-
-    return TodayTimerState(now: DateTime.now());
+    return TodayTimerState(now: ref.read(timerNowProvider)());
   }
 
-  void _startTicker() {
-    _ticker?.cancel();
-    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-      final newNow = DateTime.now();
-      state = state.copyWith(now: newNow);
-      _checkOvertimeThreshold();
-    });
+  Map<String, dynamic> _snapshot() => {
+    'user': state.user?.toJson(),
+    'planId': state.planId,
+    'planDate': state.planDate,
+    'wakingSeconds': state.wakingSeconds,
+    'items': state.items.map((i) => i.toJson()).toList(),
+    'activeItemId': state.activeItemId,
+    'activeStartedAt': state.activeStartedAt?.toIso8601String(),
+    'activeRemainingSeconds': state.activeRemainingSeconds,
+    'offsetMs': state.serverOffset.inMilliseconds,
+  };
+
+  Future<void> _persist() {
+    final snapshot = _snapshot();
+    final store = ref.read(timerStoreProvider);
+    _writes = _writes.then((_) => store.write(snapshot));
+    return _writes;
   }
 
-  void _checkOvertimeThreshold() {
-    if (state.activeItemId == null || state.activeStartedAt == null) return;
-
-    final activeItem = state.items.firstWhere(
-      (item) => item.id == state.activeItemId,
-      orElse: () => PlanItemModel(
-        id: '',
-        dailyPlanId: '',
-        categoryId: '',
-        categoryName: '',
-        categoryDescription: '',
-        categoryColor: '',
-        categoryIcon: '',
-        plannedSeconds: 0,
-        remainingSeconds: 0,
-      ),
-    );
-
-    if (activeItem.id.isEmpty) return;
-
-    final currentRemaining = state.getRemainingSecondsForItem(activeItem);
-
-    if (currentRemaining <= 0 &&
-        !state.notifiedOvertimeCategories.contains(activeItem.id)) {
-      final updatedNotified =
-          Set<String>.from(state.notifiedOvertimeCategories)..add(activeItem.id);
-      state = state.copyWith(notifiedOvertimeCategories: updatedNotified);
-      if (ref.read(timerNotificationsProvider)) {
-        NotificationService.showOvertimeNotification(
-          categoryName: activeItem.categoryName,
-        );
+  Future<void> _restore(int request) async {
+    if (_restored) return;
+    final revision = _revision;
+    final cached = await (_cacheRead ??= ref.read(timerStoreProvider).read());
+    if (!ref.mounted ||
+        cached == null ||
+        revision != _revision ||
+        request != _fetchId) {
+      return;
+    }
+    _restored = true;
+    try {
+      final date = cached['planDate'] as String?;
+      final active = cached['activeItemId'] as String?;
+      // Keep an overnight running session, but never present yesterday's idle plan as today's.
+      if (date !=
+              DateFormat('yyyy-MM-dd').format(ref.read(timerNowProvider)()) &&
+          active == null) {
+        return;
       }
+      state = state.copyWith(
+        user: cached['user'] == null
+            ? null
+            : UserModel.fromJson(cached['user'] as Map<String, dynamic>),
+        planId: cached['planId'] as String?,
+        planDate: date,
+        items: (cached['items'] as List)
+            .map((i) => PlanItemModel.fromJson(i as Map<String, dynamic>))
+            .toList(),
+        wakingSeconds: cached['wakingSeconds'] as int,
+        activeItemId: active,
+        clearActiveItem: active == null,
+        activeStartedAt: DateTime.tryParse(
+          cached['activeStartedAt'] as String? ?? '',
+        ),
+        activeRemainingSeconds: cached['activeRemainingSeconds'] as int,
+        serverOffset: Duration(milliseconds: cached['offsetMs'] as int),
+        now: ref.read(timerNowProvider)(),
+        needsReconcile: true,
+      );
+    } catch (_) {
+      /* An incompatible/corrupt cache must not block the server read. */
     }
   }
 
   Future<void> fetchStatus() async {
-    state = state.copyWith(isLoading: true, clearError: true);
+    if (state.isSyncing) return;
+    final request = ++_fetchId;
+    final revision = _revision;
+    state = state.copyWith(
+      isLoading: true,
+      clearError: true,
+      now: ref.read(timerNowProvider)(),
+    );
+    await _restore(request);
+    if (!ref.mounted || revision != _revision || request != _fetchId) return;
+    final repo = ref.read(timerRepositoryProvider);
+    final sentAt = ref.read(timerNowProvider)();
     try {
-      final onboardingRepo = ref.read(onboardingRepositoryProvider);
-      final timerRepo = ref.read(timerRepositoryProvider);
-
-      UserModel? user;
-      int wakingSec = 16 * 3600;
-
-      try {
-        user = await onboardingRepo.getProfile();
-        if (user.wakeTime != null && user.bedtime != null) {
-          final wakeParts = user.wakeTime!.split(':');
-          final bedParts = user.bedtime!.split(':');
-          int wakeMin = int.parse(wakeParts[0]) * 60 + int.parse(wakeParts[1]);
-          int bedMin = int.parse(bedParts[0]) * 60 + int.parse(bedParts[1]);
-          if (bedMin <= wakeMin) bedMin += 24 * 60;
-          final routineMin = user.routineMinutes ?? 0;
-          final netMin = max(60, (bedMin - wakeMin) - routineMin);
-          wakingSec = netMin * 60;
-        }
-      } catch (_) {
-        // Non-blocking fallback if profile fetch fails
-      }
-
-      final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
-      final status = await timerRepo.getStatus(todayStr);
-
-      final serverTime = DateTime.tryParse(status.serverTime) ?? DateTime.now();
-      final serverOffset = serverTime.difference(DateTime.now());
-
-      String? activeId;
-      DateTime? startedAt;
-      int remSeconds = 0;
-
-      if (status.activeItem != null) {
-        activeId = status.activeItem!.id;
-        startedAt = status.activeItem!.startedAt;
-        remSeconds = status.activeItem!.remainingSeconds;
-      }
-
+      final status = await repo.getStatus(
+        DateFormat('yyyy-MM-dd').format(sentAt),
+      );
+      if (!ref.mounted || revision != _revision || request != _fetchId) return;
+      final receivedAt = ref.read(timerNowProvider)();
+      final active = status.activeItem;
       state = state.copyWith(
-        user: user,
         planId: status.planId,
         clearPlanId: status.planId == null,
+        planDate: status.planDate,
         items: status.items,
-        wakingSeconds: wakingSec,
-        activeItemId: activeId,
-        clearActiveItem: activeId == null,
-        activeStartedAt: startedAt,
-        activeRemainingSeconds: remSeconds,
-        serverOffset: serverOffset,
+        wakingSeconds: status.wakingSeconds,
+        activeItemId: active?.id,
+        clearActiveItem: active == null,
+        activeStartedAt: active?.startedAt,
+        activeRemainingSeconds: active?.remainingSeconds ?? 0,
+        serverOffset: DateTime.parse(status.serverTime).difference(receivedAt),
+        now: receivedAt,
         isLoading: false,
         isOffline: false,
-        now: DateTime.now(),
+        needsReconcile: false,
       );
-    } catch (e) {
-      final msg = e.toString().replaceFirst('Exception: ', '');
-      final isOfflineErr = msg.toLowerCase().contains('connection') ||
-          msg.toLowerCase().contains('socket') ||
-          msg.toLowerCase().contains('network') ||
-          msg.toLowerCase().contains('offline');
-
+      // Load profile after status: avoid two simultaneous token-refresh requests on cold start.
+      if (state.user == null) unawaited(_loadProfile());
+      await _persist();
+      if (ref.mounted) unawaited(_syncNotification());
+    } catch (_) {
+      if (!ref.mounted || revision != _revision || request != _fetchId) return;
       state = state.copyWith(
         isLoading: false,
-        isOffline: isOfflineErr,
-        errorMessage: msg,
+        isOffline: true,
+        needsReconcile: true,
+        errorMessage: 'Could not confirm your timer. Reconnect and retry before changing it.',
       );
     }
   }
 
-  Future<void> startTimer(String planItemId) async {
+  Future<void> _loadProfile() async {
     try {
-      final repo = ref.read(timerRepositoryProvider);
-      final activeItem = await repo.startTimer(planItemId);
+      final user = await ref.read(onboardingRepositoryProvider).getProfile();
+      if (ref.mounted) state = state.copyWith(user: user);
+    } catch (_) {}
+  }
 
-      // Re-fetch fresh list so auto-paused item is also updated
-      await fetchStatus();
-
+  Future<void> startTimer(String planItemId) async {
+    if (state.isSyncing ||
+        state.needsReconcile ||
+        state.activeItemId == planItemId) {
+      return;
+    }
+    final target = state.items.where((i) => i.id == planItemId).firstOrNull;
+    if (target == null) return;
+    final before = state.copyWith(now: ref.read(timerNowProvider)());
+    _revision++;
+    final start = before.effectiveNow;
+    final items = before.items.map((i) {
+      if (i.id == planItemId) return i.copyWith(startedAt: start);
+      if (before.isItemRunning(i)) {
+        return i.copyWith(
+          remainingSeconds: before.getRemainingSecondsForItem(i),
+          clearStartedAt: true,
+        );
+      }
+      return i;
+    }).toList();
+    state = before.copyWith(
+      items: items,
+      activeItemId: planItemId,
+      activeStartedAt: start,
+      activeRemainingSeconds: target.remainingSeconds,
+      isSyncing: true,
+      isLoading: false,
+      clearError: true,
+    );
+    // Permission prompts run independently of the network acknowledgement.
+    if (ref.read(timerNotificationsProvider)) {
+      unawaited(ref.read(timerAlertsProvider).requestPermission());
+    }
+    try {
+      final result = await ref
+          .read(timerRepositoryProvider)
+          .startTimer(planItemId);
+      if (!ref.mounted) return;
+      final updated = state.items.map((i) {
+        if (i.id == result.item.id) return result.item;
+        if (i.id == result.autoPausedItem?.id) return result.autoPausedItem!;
+        return i;
+      }).toList();
       state = state.copyWith(
-        activeItemId: activeItem.id,
-        activeStartedAt: activeItem.startedAt,
-        activeRemainingSeconds: activeItem.remainingSeconds,
+        items: updated,
+        activeItemId: result.item.id,
+        activeStartedAt: result.item.startedAt,
+        activeRemainingSeconds: result.item.remainingSeconds,
+        serverOffset: result.serverTime.difference(
+          ref.read(timerNowProvider)(),
+        ),
+        now: ref.read(timerNowProvider)(),
+        isSyncing: false,
+        isOffline: false,
       );
-    } catch (e) {
-      final msg = e.toString().replaceFirst('Exception: ', '');
-      state = state.copyWith(errorMessage: msg);
+      await _persist();
+      if (ref.mounted) unawaited(_syncNotification());
+    } catch (_) {
+      await _recoverFailedAction(before);
     }
   }
 
   Future<void> pauseTimer() async {
+    if (state.isSyncing || state.needsReconcile || state.activeItemId == null) {
+      return;
+    }
+    final before = state.copyWith(now: ref.read(timerNowProvider)());
+    final id = before.activeItemId!;
+    _revision++;
+    state = before.copyWith(
+      items: before.items
+          .map(
+            (i) => i.id == id
+                ? i.copyWith(
+                    remainingSeconds: before.getRemainingSecondsForItem(i),
+                    clearStartedAt: true,
+                  )
+                : i,
+          )
+          .toList(),
+      clearActiveItem: true,
+      isSyncing: true,
+      isLoading: false,
+      clearError: true,
+    );
+    unawaited(ref.read(timerAlertsProvider).cancel());
     try {
-      final repo = ref.read(timerRepositoryProvider);
-      await repo.pauseTimer();
+      final result = await ref.read(timerRepositoryProvider).pauseTimer(id);
+      if (!ref.mounted) return;
+      state = state.copyWith(
+        items: state.items.map((i) => i.id == id ? result.item : i).toList(),
+        clearActiveItem: true,
+        isSyncing: false,
+        isOffline: false,
+        serverOffset: result.serverTime.difference(
+          ref.read(timerNowProvider)(),
+        ),
+        now: ref.read(timerNowProvider)(),
+      );
+      await _persist();
+      if (ref.mounted) unawaited(_syncNotification());
+    } catch (_) {
+      await _recoverFailedAction(before);
+    }
+  }
 
-      await fetchStatus();
-      state = state.copyWith(clearActiveItem: true);
-    } catch (e) {
-      final msg = e.toString().replaceFirst('Exception: ', '');
-      state = state.copyWith(errorMessage: msg);
+  Future<void> _recoverFailedAction(TodayTimerState before) async {
+    if (!ref.mounted) return;
+    state = before.copyWith(
+      now: ref.read(timerNowProvider)(),
+      isSyncing: false,
+      needsReconcile: true,
+    );
+    // A timeout may still have committed on the server. Read, never blindly retry the mutation.
+    await fetchStatus();
+    if (ref.mounted) {
+      state = state.copyWith(
+        errorMessage: state.needsReconcile
+            ? 'Your last action could not be confirmed. Reconnect and retry to check the timer.'
+            : 'The connection was interrupted. Your timer has been refreshed; check its status.',
+      );
+    }
+  }
+
+  Future<bool> endSession() async {
+    if (state.isSyncing || state.needsReconcile) return false;
+    if (state.activeItemId != null) await pauseTimer();
+    return ref.mounted &&
+        !state.needsReconcile &&
+        state.activeItemId == null &&
+        state.errorMessage == null;
+  }
+
+  Future<void> _syncNotification() async {
+    if (!ref.mounted) return;
+    final alerts = ref.read(timerAlertsProvider);
+    final active = state.items
+        .where((i) => i.id == state.activeItemId)
+        .firstOrNull;
+    if (!ref.read(timerNotificationsProvider) || active == null) {
+      await alerts.cancel();
+      return;
+    }
+    if (state.isSyncing || state.needsReconcile) return;
+    final message = await alerts.schedule(
+      active.categoryName,
+      state.getRemainingSecondsForItem(active),
+      active.id,
+    );
+    if (ref.mounted) {
+      state = state.copyWith(
+        notificationMessage: message,
+        clearNotificationMessage: message == null,
+      );
     }
   }
 }
 
 final todayControllerProvider =
     NotifierProvider<TodayController, TodayTimerState>(TodayController.new);
+
+final timerNowProvider = Provider<DateTime Function()>((ref) => DateTime.now);

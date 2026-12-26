@@ -15,6 +15,7 @@ import '../../../shared/widgets/primary_button.dart';
 import '../../planning/domain/plan_model.dart';
 import 'switch_sheet.dart';
 import 'today_controller.dart';
+import 'timer_status_notice.dart';
 
 class TodayScreen extends ConsumerStatefulWidget {
   const TodayScreen({super.key});
@@ -23,28 +24,13 @@ class TodayScreen extends ConsumerStatefulWidget {
   ConsumerState<TodayScreen> createState() => _TodayScreenState();
 }
 
-class _TodayScreenState extends ConsumerState<TodayScreen>
-    with WidgetsBindingObserver {
+class _TodayScreenState extends ConsumerState<TodayScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     Future.microtask(() {
       ref.read(todayControllerProvider.notifier).fetchStatus();
     });
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      ref.read(todayControllerProvider.notifier).fetchStatus();
-    }
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
   }
 
   @override
@@ -102,6 +88,11 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
                       ),
                       const SizedBox(height: 16),
 
+                      TimerStatusNotice(
+                        state: state,
+                        onRetry: controller.fetchStatus,
+                      ),
+
                       // Top Summary Section: "Total hours left" + Edit plan button
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -143,7 +134,9 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
                               button: true,
                               label: 'Edit plan',
                               child: InkWell(
-                                onTap: () => context.push('/plan/edit'),
+                                onTap: state.isSyncing || state.needsReconcile
+                                    ? null
+                                    : () => context.push('/plan/edit'),
                                 borderRadius: BorderRadius.circular(16),
                                 child: Container(
                                   width: 48,
@@ -164,6 +157,34 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
                         ],
                       ),
                       const SizedBox(height: 20),
+                      if (state.hasPlanForToday) ...[
+                        Text(
+                          '${TodayTimerState.formatShort(state.totalPlannedSeconds)} planned · ${TodayTimerState.formatShort(math.max(0, state.wakingSeconds - state.totalPlannedSeconds))} unallocated',
+                          style: const TextStyle(
+                            color: AppColors.secondary,
+                            fontSize: 13,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Tap a category to focus. Start one timer at a time.',
+                          style: TextStyle(
+                            color: AppColors.secondary,
+                            fontSize: 12,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                      ],
+                      if (!state.hasPlanForToday &&
+                          state.activeItemId != null) ...[
+                        const Text(
+                          'Still running from your previous day',
+                          style: TextStyle(color: AppColors.secondary),
+                        ),
+                        const SizedBox(height: 8),
+                        _buildPlannedCategoriesList(context, state, controller),
+                        const SizedBox(height: 24),
+                      ],
 
                       // Body: Before-Planning state OR Active Plan Category Cards
                       if (!state.hasPlanForToday)
@@ -177,7 +198,10 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
                 ),
               ),
       ),
-      bottomNavigationBar: _buildBottomNav(context),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: _buildBottomNav(context),
+      ),
     );
   }
 
@@ -286,92 +310,104 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
     TodayController controller,
   ) {
     return Column(
-      children: state.items.map((item) {
-        final isRunning = state.isItemRunning(item);
-        final isOvertime = state.isItemOvertime(item);
-        final remainingSec = state.getRemainingSecondsForItem(item);
-        final overtimeSec = state.getOvertimeSecondsForItem(item);
+      children: state.items
+          .where(
+            (item) =>
+                item.dailyPlanId == state.planId ||
+                item.id == state.activeItemId,
+          )
+          .map((item) {
+            final isRunning = state.isItemRunning(item);
+            final isOvertime = state.isItemOvertime(item);
+            final remainingSec = state.getRemainingSecondsForItem(item);
+            final overtimeSec = state.getOvertimeSecondsForItem(item);
 
-        final plannedStr = TodayTimerState.formatShort(item.plannedSeconds);
-        final remainingStr = isRunning
-            ? TodayTimerState.formatCountdown(remainingSec)
-            : TodayTimerState.formatDuration(remainingSec);
-        final overtimeStr = TodayTimerState.formatOvertime(overtimeSec);
-        final usedStr = TodayTimerState.formatUsed(
-          item.plannedSeconds,
-          overtimeSec,
-        );
+            final plannedStr = TodayTimerState.formatShort(item.plannedSeconds);
+            final remainingStr = isRunning
+                ? TodayTimerState.formatCountdown(remainingSec)
+                : TodayTimerState.formatDuration(remainingSec);
+            final overtimeStr = TodayTimerState.formatOvertime(overtimeSec);
+            final usedStr = TodayTimerState.formatUsed(
+              item.plannedSeconds,
+              overtimeSec,
+            );
 
-        final progress = isOvertime
-            ? 1.0
-            : (item.plannedSeconds > 0
-                  ? ((item.plannedSeconds - remainingSec) / item.plannedSeconds)
-                        .clamp(0.0, 1.0)
-                  : 0.0);
+            final progress = isOvertime
+                ? 1.0
+                : (item.plannedSeconds > 0
+                      ? ((item.plannedSeconds - remainingSec) /
+                                item.plannedSeconds)
+                            .clamp(0.0, 1.0)
+                      : 0.0);
 
-        final color = AppColors.colorForCategory(
-          item.categoryId,
-          hexFallback: item.categoryColor,
-        );
+            final color = AppColors.colorForCategory(
+              item.categoryId,
+              hexFallback: item.categoryColor,
+            );
 
-        return CategoryTimerCard(
-          categoryName: item.categoryName,
-          categoryColor: color,
-          plannedText: plannedStr,
-          remainingText: remainingStr,
-          progress: progress,
-          isRunning: isRunning,
-          isOvertime: isOvertime,
-          overtimeText: overtimeStr,
-          usedText: usedStr,
-          onTap: () {
-            context.go('/timer?planItemId=${item.id}');
-          },
-          onAction: () {
-            if (isRunning) {
-              controller.pauseTimer();
-            } else {
-              // If another category is currently running, show SwitchSheet
-              if (state.activeItemId != null && state.activeItemId != item.id) {
-                final activeItem = state.items
-                    .cast<PlanItemModel?>()
-                    .firstWhere(
-                      (i) => i?.id == state.activeItemId,
-                      orElse: () => null,
-                    );
-                if (activeItem != null) {
-                  final activeRemainingSec = state.getRemainingSecondsForItem(
-                    activeItem,
-                  );
-                  final activeRemainingStr = TodayTimerState.formatShort(
-                    math.max(0, activeRemainingSec),
-                  );
-                  final targetRemainingStr = TodayTimerState.formatShort(
-                    math.max(0, remainingSec),
-                  );
+            return CategoryTimerCard(
+              categoryName: item.dailyPlanId == state.planId
+                  ? item.categoryName
+                  : '${item.categoryName} · previous day',
+              categoryColor: color,
+              plannedText: plannedStr,
+              remainingText: remainingStr,
+              progress: progress,
+              isRunning: isRunning,
+              isOvertime: isOvertime,
+              overtimeText: overtimeStr,
+              usedText: usedStr,
+              isBusy: state.isSyncing || state.needsReconcile,
+              hasUsedTime: remainingSec < item.plannedSeconds,
+              onTap: () {
+                context.push('/timer?planItemId=${item.id}');
+              },
+              onAction: () {
+                if (isRunning) {
+                  controller.pauseTimer();
+                } else {
+                  // If another category is currently running, show SwitchSheet
+                  if (state.activeItemId != null &&
+                      state.activeItemId != item.id) {
+                    final activeItem = state.items
+                        .cast<PlanItemModel?>()
+                        .firstWhere(
+                          (i) => i?.id == state.activeItemId,
+                          orElse: () => null,
+                        );
+                    if (activeItem != null) {
+                      final activeRemainingSec = state
+                          .getRemainingSecondsForItem(activeItem);
+                      final activeRemainingStr = TodayTimerState.formatShort(
+                        math.max(0, activeRemainingSec),
+                      );
+                      final targetRemainingStr = TodayTimerState.formatShort(
+                        math.max(0, remainingSec),
+                      );
 
-                  SwitchSheet.show(
-                    context,
-                    activeCategoryName: activeItem.categoryName,
-                    activeRemainingText: activeRemainingStr,
-                    targetCategoryName: item.categoryName,
-                    targetRemainingText: targetRemainingStr,
-                    targetCategoryColor: color,
-                    targetCategoryIcon: AppIcons.iconForCategory(
-                      item.categoryId,
-                    ),
-                    onConfirm: () {
-                      controller.startTimer(item.id);
-                    },
-                  );
-                  return;
+                      SwitchSheet.show(
+                        context,
+                        activeCategoryName: activeItem.categoryName,
+                        activeRemainingText: activeRemainingStr,
+                        targetCategoryName: item.categoryName,
+                        targetRemainingText: targetRemainingStr,
+                        targetCategoryColor: color,
+                        targetCategoryIcon: AppIcons.iconForCategory(
+                          item.categoryId,
+                        ),
+                        onConfirm: () {
+                          controller.startTimer(item.id);
+                        },
+                      );
+                      return;
+                    }
+                  }
+                  controller.startTimer(item.id);
                 }
-              }
-              controller.startTimer(item.id);
-            }
-          },
-        );
-      }).toList(),
+              },
+            );
+          })
+          .toList(),
     );
   }
 
