@@ -51,6 +51,21 @@ class TimerActionResponse {
   });
 }
 
+class TimerResetResponse {
+  final PlanItemModel planItem;
+  final int wipedSeconds;
+  final int newWakingSeconds;
+  final DateTime serverTime;
+  final bool isNoOp;
+  const TimerResetResponse({
+    required this.planItem,
+    required this.wipedSeconds,
+    required this.newWakingSeconds,
+    required this.serverTime,
+    required this.isNoOp,
+  });
+}
+
 class TimerRepository {
   final Dio _dio;
 
@@ -98,6 +113,23 @@ class TimerRepository {
     } on DioException catch (e) {
       final msg =
           e.response?.data?['error'] ?? e.message ?? 'Failed to pause timer';
+      throw Exception(msg);
+    }
+  }
+
+  Future<TimerResetResponse> resetTimer(String planItemId) async {
+    try {
+      final response = await _dio.post('/api/timer/$planItemId/reset');
+      final data = response.data['data'] as Map<String, dynamic>;
+      return TimerResetResponse(
+        planItem: PlanItemModel.fromJson(data['planItem'] as Map<String, dynamic>),
+        wipedSeconds: data['wipedSeconds'] as int,
+        newWakingSeconds: data['newWakingSeconds'] as int,
+        serverTime: DateTime.parse(data['serverTime'] as String),
+        isNoOp: data['isNoOp'] as bool? ?? false,
+      );
+    } on DioException catch (e) {
+      final msg = e.response?.data?['error'] ?? e.message ?? 'Failed to reset timer';
       throw Exception(msg);
     }
   }

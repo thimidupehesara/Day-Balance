@@ -37,44 +37,6 @@ class SummaryState {
     return '${m}m';
   }
 
-  /// Generates a strictly FACTUAL, non-judgmental insight line
-  /// computed directly from the user's actual numbers.
-  String get insightLine {
-    if (summary == null || !summary!.hasPlan) {
-      return 'Plan your day to see your balance breakdown.';
-    }
-
-    if (summary!.totalActualSeconds == 0) {
-      return 'No time tracked yet today. Start a timer to see your progress.';
-    }
-
-    final categories = summary!.categories;
-
-    // Check if any category had overtime
-    final overtimeCat = categories
-        .where((c) => c.actualSeconds > c.plannedSeconds && c.plannedSeconds > 0)
-        .toList();
-    if (overtimeCat.isNotEmpty) {
-      // Find category with largest overtime
-      overtimeCat.sort(
-        (a, b) => (b.actualSeconds - b.plannedSeconds)
-            .compareTo(a.actualSeconds - a.plannedSeconds),
-      );
-      final topOver = overtimeCat.first;
-      return '${topOver.categoryName} needed a little more time. Your buffer helped the day stay flexible.';
-    }
-
-    // Find the category with highest actual time
-    final activeCategories = categories.where((c) => c.actualSeconds > 0).toList();
-    if (activeCategories.isNotEmpty) {
-      activeCategories.sort((a, b) => b.actualSeconds.compareTo(a.actualSeconds));
-      final top = activeCategories.first;
-      return 'You used ${formatShort(top.actualSeconds)} of your ${formatShort(top.plannedSeconds)} ${top.categoryName} time.';
-    }
-
-    return 'Your day stayed in balance with your planned routine.';
-  }
-
   SummaryState copyWith({
     PlanSummaryModel? summary,
     bool? isLoading,

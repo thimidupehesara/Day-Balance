@@ -104,10 +104,7 @@ class PlanController extends Notifier<PlanState> {
 
       final user = await onboardingRepo.getProfile();
       final available = await onboardingRepo.getAvailableCategories();
-      List<String> userCategories = await onboardingRepo.getUserCategories();
-      if (userCategories.isEmpty) {
-        userCategories = available.map((c) => c.id).toList();
-      }
+      var userCategories = await onboardingRepo.getUserCategories();
 
       // Calculate waking seconds from profile
       int wakingSec = 16 * 3600; // fallback

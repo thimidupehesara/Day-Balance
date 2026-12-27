@@ -27,6 +27,7 @@
 - Verify timer recovery and zero-time alerts on an Android phone, then finalize daily schedule/time-zone requirements before schema changes.
 
 ## Known Issues
+- fix/core-bugs-and-timer: Fixed category filter (plan shows only user categories), removed insight card from Summary, extracted timer query helper, added Reset timer endpoint + mobile UI.
 - 2026-12-03: Responsive timer actions, saved recovery, Analog/Digital views and Today controls implemented on `feature/timer-experience`; live API/concurrency/overnight checks passed and test accounts were cleaned up; phone verification remains pending.
 - Trailer feature-branch creation was denied; deliverables remain local and uncommitted.
 - Android zero-time alarms are wired with permission handling and an inexact fallback; delivery/sound under device battery restrictions still needs a connected phone.

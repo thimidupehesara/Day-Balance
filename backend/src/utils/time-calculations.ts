@@ -115,6 +115,51 @@ export function calculateMinimumPlannedSeconds(usedSeconds: number): number {
 }
 
 /**
+ * Input for calculating how many seconds would be wiped by a timer reset.
+ */
+export interface ResetInput {
+  startedAt: Date | string | null; // null = paused
+  remainingSeconds: number;        // current remaining_seconds in DB
+  plannedSeconds: number;
+  timeEntries: TimeEntryLike[];    // all closed entries for this plan_item (open entry optional)
+  now?: Date;
+}
+
+export interface ResetResult {
+  wipedSeconds: number;
+  isNoOp: boolean; // true when wipedSeconds===0 and not running
+}
+
+/**
+ * Calculates the total seconds that would be wiped when resetting a plan item timer.
+ * Sums all closed time_entries durations plus current elapsed if the timer is running.
+ */
+export function calculateResetWipedSeconds(input: ResetInput): ResetResult {
+  const now = input.now ?? new Date();
+
+  let wipedSeconds = 0;
+
+  // Sum all closed entries
+  for (const entry of input.timeEntries) {
+    if (entry.endedAt) {
+      const startMs = new Date(entry.startedAt).getTime();
+      const endMs = new Date(entry.endedAt).getTime();
+      wipedSeconds += Math.max(0, Math.floor((endMs - startMs) / 1000));
+    }
+  }
+
+  // Add current elapsed if running
+  if (input.startedAt) {
+    const startMs = new Date(input.startedAt).getTime();
+    const nowMs = now.getTime();
+    wipedSeconds += Math.max(0, Math.floor((nowMs - startMs) / 1000));
+  }
+
+  const isNoOp = wipedSeconds === 0 && !input.startedAt;
+  return { wipedSeconds, isNoOp };
+}
+
+/**
  * Formats seconds into a human-friendly duration string (e.g., "3h", "1h 30m", "45m").
  */
 export function formatDurationFriendly(seconds: number): string {

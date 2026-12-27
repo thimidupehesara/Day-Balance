@@ -8,7 +8,6 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/theme/app_colors.dart';
-import '../../../core/theme/app_icons.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../shared/widgets/app_back_button.dart';
 import '../../../shared/widgets/primary_button.dart';
@@ -127,6 +126,16 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen>
                               ),
                             ),
                             const SizedBox(height: 4),
+                            const Text(
+                              'Today\'s Summary',
+                              style: TextStyle(
+                                fontFamily: AppTextStyles.fontFamily,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.text,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
 
                             if (!state.hasPlan)
                               _buildNoPlanState(context)
@@ -148,22 +157,17 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen>
                               // Big Stats Row
                               _buildBigStatsRow(state.summary!),
 
-                              const SizedBox(height: 20),
+                              const SizedBox(height: 12),
 
                               // Legend Row: Planned vs Actual
                               _buildLegendRow(),
 
-                              const SizedBox(height: 16),
+                              const SizedBox(height: 10),
 
                               // Category Paired Bars
                               _buildCategoryPairedBars(state.summary!),
 
                               const SizedBox(height: 16),
-
-                              // Insight Line Card
-                              _buildInsightCard(state.insightLine),
-
-                              const SizedBox(height: 24),
                             ],
                           ],
                         ),
@@ -393,36 +397,6 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen>
           ),
         );
       }).toList(),
-    );
-  }
-
-  /// Insight Card matching Figma 13
-  Widget _buildInsightCard(String insightText) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.sageContainer,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Icon(AppIcons.info, size: 20, color: AppColors.primarySage),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              insightText,
-              style: const TextStyle(
-                fontFamily: AppTextStyles.fontFamily,
-                color: AppColors.primarySage,
-                fontSize: 12,
-                height: 1.4,
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 

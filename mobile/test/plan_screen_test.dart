@@ -80,6 +80,36 @@ void main() {
     });
 
     testWidgets(
+        'only renders categories whose IDs are in selectedCategoryIds (fix: no fallback to all)',
+        (tester) async {
+      // 7 available categories but only 3 are selected
+      const state = PlanState(
+        wakingSeconds: 14 * 3600,
+        availableCategories: kCategories, // all 7 system categories
+        selectedCategoryIds: ['academic', 'life_family', 'career'],
+        plannedSeconds: {
+          'academic': 2 * 3600,
+          'life_family': 1 * 3600,
+          'career': 1 * 3600,
+        },
+      );
+
+      await tester.pumpWidget(createWidget(state));
+      await tester.pumpAndSettle();
+
+      // The 3 selected categories must appear
+      expect(find.text('Academic'), findsOneWidget);
+      expect(find.text('Life/Family'), findsOneWidget);
+      expect(find.text('Career'), findsOneWidget);
+
+      // The 4 non-selected categories must NOT appear
+      expect(find.text('Entertainment'), findsNothing);
+      expect(find.text('Personal/Reading'), findsNothing);
+      expect(find.text('Unplanned/Extra capacity'), findsNothing);
+      expect(find.text('Rest/Recovery'), findsNothing);
+    });
+
+    testWidgets(
         'renders entertainment gentle nudge when entertainment > 30% of planned',
         (tester) async {
       const state = PlanState(
