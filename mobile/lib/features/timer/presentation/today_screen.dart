@@ -134,7 +134,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                               button: true,
                               label: 'Edit plan',
                               child: InkWell(
-                                onTap: state.isSyncing || state.needsReconcile
+                                onTap: state.needsReconcile
                                     ? null
                                     : () => context.push('/plan/edit'),
                                 borderRadius: BorderRadius.circular(16),
@@ -357,7 +357,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
               isOvertime: isOvertime,
               overtimeText: overtimeStr,
               usedText: usedStr,
-              isBusy: state.isSyncing || state.needsReconcile,
+              isBusy: state.needsReconcile,
               hasUsedTime: remainingSec < item.plannedSeconds,
               onTap: () {
                 context.push('/timer?planItemId=${item.id}');

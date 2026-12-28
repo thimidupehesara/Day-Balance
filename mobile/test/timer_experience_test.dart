@@ -171,4 +171,38 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'no "Saving your timer" banner appears while isSyncing is true',
+    (tester) async {
+      tester.view.physicalSize = const Size(430, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      // Simulate a state where isSyncing = true (action in flight)
+      final syncingState = fixture().copyWith(isSyncing: true);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            todayControllerProvider.overrideWith(() => ScreenTimer(syncingState)),
+            clockViewProvider.overrideWith(ScreenClock.new),
+          ],
+          child: MaterialApp(theme: AppTheme.light, home: const ActiveTimerScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      // The "Saving your timer…" message must NOT appear — syncing is silent.
+      expect(find.text('Saving your timer\u2026'), findsNothing);
+      expect(find.textContaining('Saving'), findsNothing);
+      // Buttons must remain enabled (not grayed out) during background sync.
+      final pauseBtn = tester.widget<FilledButton>(
+        find.ancestor(
+          of: find.text('Pause'),
+          matching: find.byType(FilledButton),
+        ),
+      );
+      expect(pauseBtn.onPressed, isNotNull);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

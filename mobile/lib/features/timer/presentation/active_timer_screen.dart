@@ -51,7 +51,7 @@ class _ActiveTimerScreenState extends ConsumerState<ActiveTimerScreen> {
             .where((i) => i.id == (_selectedId ?? state.activeItemId))
             .firstOrNull ??
         state.items.firstOrNull;
-    final busy = state.isSyncing || state.needsReconcile;
+    final busy = state.needsReconcile;
     return AppPage(
       body: SafeArea(
         child: Center(

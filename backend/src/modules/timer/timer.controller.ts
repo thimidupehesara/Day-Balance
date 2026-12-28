@@ -21,6 +21,7 @@ export class TimerController {
       const result = await TimerService.startTimer(
         userId,
         validated.planItemId,
+        validated.clientActionAt,
       );
 
       res.status(200).json({
@@ -57,7 +58,7 @@ export class TimerController {
       }
 
       const validated = pauseTimerSchema.parse(req.body || {});
-      const result = await TimerService.pauseTimer(userId, validated.planItemId);
+      const result = await TimerService.pauseTimer(userId, validated.planItemId, validated.clientActionAt);
 
       res.status(200).json({
         message: 'Timer paused successfully',

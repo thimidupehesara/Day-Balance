@@ -8,6 +8,7 @@ import {
   calculateMinimumPlannedSeconds,
   formatDurationFriendly,
   calculateResetWipedSeconds,
+  resolveEffectiveActionTime,
 } from '../utils/time-calculations';
 
 describe('Timer & Plan Math Unit Tests', () => {
@@ -323,6 +324,49 @@ describe('Timer & Plan Math Unit Tests', () => {
       const wakingSeconds = 63600; // 17h 40m
       const wipedSeconds = 1200;   // 20 min
       assert.equal(Math.max(0, wakingSeconds - wipedSeconds), 62400); // 17h 20m
+    });
+  });
+
+
+  describe('resolveEffectiveActionTime', () => {
+    it('returns clientTime when clientActionAt is 3 s before serverNow', () => {
+      const serverNow = new Date('2026-10-14T10:00:03.000Z');
+      const clientAt = '2026-10-14T10:00:00.000Z'; // 3 s ago
+      const result = resolveEffectiveActionTime(serverNow, clientAt);
+      assert.equal(result.toISOString(), '2026-10-14T10:00:00.000Z');
+    });
+
+    it('clamps to serverNow when clientActionAt is in the future', () => {
+      const serverNow = new Date('2026-10-14T10:00:00.000Z');
+      const clientAt = '2026-10-14T10:00:05.000Z'; // 5 s ahead
+      const result = resolveEffectiveActionTime(serverNow, clientAt);
+      assert.equal(result.toISOString(), serverNow.toISOString());
+    });
+
+    it('falls back to serverNow when clientActionAt is older than 15 s', () => {
+      const serverNow = new Date('2026-10-14T10:00:20.000Z');
+      const clientAt = '2026-10-14T10:00:00.000Z'; // 20 s ago
+      const result = resolveEffectiveActionTime(serverNow, clientAt);
+      assert.equal(result.toISOString(), serverNow.toISOString());
+    });
+
+    it('falls back to serverNow when clientActionAt is exactly at the 15 s boundary', () => {
+      const serverNow = new Date('2026-10-14T10:00:15.000Z');
+      const clientAt = '2026-10-14T10:00:00.000Z'; // exactly 15 s ago
+      const result = resolveEffectiveActionTime(serverNow, clientAt);
+      assert.equal(result.toISOString(), '2026-10-14T10:00:00.000Z'); // boundary inclusive
+    });
+
+    it('falls back to serverNow when clientActionAt is undefined', () => {
+      const serverNow = new Date('2026-10-14T10:00:00.000Z');
+      const result = resolveEffectiveActionTime(serverNow, undefined);
+      assert.equal(result.toISOString(), serverNow.toISOString());
+    });
+
+    it('falls back to serverNow when clientActionAt is an invalid date string', () => {
+      const serverNow = new Date('2026-10-14T10:00:00.000Z');
+      const result = resolveEffectiveActionTime(serverNow, 'not-a-date');
+      assert.equal(result.toISOString(), serverNow.toISOString());
     });
   });
 });

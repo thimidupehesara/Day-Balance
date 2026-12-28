@@ -100,14 +100,23 @@ class TimerApi extends TimerRepository {
   }
 
   @override
-  Future<TimerActionResponse> startTimer(String id) {
+  Future<TimerActionResponse> startTimer(
+    String id, [
+    String? clientActionAt,
+  ]) {
     starts++;
-    return (startResponse ??= Completer()).future;
+    startResponse = Completer<TimerActionResponse>();
+    return startResponse!.future;
   }
 
   @override
-  Future<TimerActionResponse> pauseTimer(String id) =>
-      (pauseResponse ??= Completer()).future;
+  Future<TimerActionResponse> pauseTimer(
+    String id, {
+    String? clientActionAt,
+  }) {
+    pauseResponse = Completer<TimerActionResponse>();
+    return pauseResponse!.future;
+  }
 }
 
 void main() {
@@ -134,14 +143,15 @@ void main() {
     container = createContainer();
   });
   tearDown(() => container.dispose());
-  test('start updates immediately, blocks duplicates, and uses one action response', () async {
+  test('start updates immediately (0ms), serialises API calls via queue, and responds to result', () async {
     final controller = container.read(todayControllerProvider.notifier);
     await controller.fetchStatus();
     final pending = controller.startTimer('a');
     expect(container.read(todayControllerProvider).activeItemId, 'a');
-    expect(container.read(todayControllerProvider).isSyncing, isTrue);
-    await controller.startTimer('b');
-    await controller.fetchStatus();
+    // isSyncing stays false — normal syncing must not show a "Saving..." banner.
+    expect(container.read(todayControllerProvider).isSyncing, isFalse);
+    final queued = controller.startTimer('b');
+    expect(container.read(todayControllerProvider).activeItemId, 'b');
     expect(api.starts, 1);
     expect(api.gets, 1);
     api.startResponse!.complete(
@@ -151,10 +161,20 @@ void main() {
       ),
     );
     await pending;
+    await Future<void>.delayed(Duration.zero);
+    expect(api.starts, 2);
+    api.startResponse!.complete(
+      TimerActionResponse(
+        item: b.copyWith(startedAt: now),
+        serverTime: now,
+        autoPausedItem: a.copyWith(remainingSeconds: 600, clearStartedAt: true),
+      ),
+    );
+    await queued;
     expect(container.read(todayControllerProvider).isSyncing, isFalse);
-    expect(api.gets, 1);
-    expect(store.snapshot!['activeItemId'], 'a');
-    expect(alerts.scheduled, contains('a:600'));
+    expect(container.read(todayControllerProvider).activeItemId, 'b');
+    expect(store.snapshot!['activeItemId'], 'b');
+    expect(alerts.scheduled, contains('b:600'));
   });
   test(
     'pause freezes immediately and preserves the server remaining balance',
