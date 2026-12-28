@@ -11,6 +11,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../shared/widgets/app_back_button.dart';
 import '../../../shared/widgets/primary_button.dart';
+import '../../timer/presentation/today_controller.dart';
 import '../domain/summary_model.dart';
 import 'summary_controller.dart';
 
@@ -50,6 +51,10 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen>
   Widget build(BuildContext context) {
     final state = ref.watch(summaryControllerProvider);
     final controller = ref.read(summaryControllerProvider.notifier);
+    final timer = ref.watch(todayControllerProvider);
+    final summary = state.summary == null
+        ? null
+        : withLocalTimerProgress(state.summary!, timer);
 
     return AppPage(
       backgroundColor: AppColors.backgroundCream,
@@ -137,12 +142,12 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen>
                             ),
                             const SizedBox(height: 4),
 
-                            if (!state.hasPlan)
+                            if (summary == null || !summary.hasPlan)
                               _buildNoPlanState(context)
                             else ...[
                               // Headline: "You made room." / "Your day unfolded."
                               Text(
-                                state.summary!.isOverBudget
+                                summary.isOverBudget
                                     ? 'Your day unfolded.'
                                     : 'You made room.',
                                 style: const TextStyle(
@@ -155,7 +160,7 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen>
                               const SizedBox(height: 12),
 
                               // Big Stats Row
-                              _buildBigStatsRow(state.summary!),
+                              _buildBigStatsRow(summary),
 
                               const SizedBox(height: 12),
 
@@ -165,7 +170,7 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen>
                               const SizedBox(height: 10),
 
                               // Category Paired Bars
-                              _buildCategoryPairedBars(state.summary!),
+                              _buildCategoryPairedBars(summary),
 
                               const SizedBox(height: 16),
                             ],
@@ -494,29 +499,34 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen>
             child: Semantics(
               button: true,
               label: 'History tab',
-              child: const Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox(
-                    height: 32,
-                    child: Icon(
-                      Icons.history_rounded,
-                      color: AppColors.primarySage,
-                      size: 20,
+              child: InkWell(
+                onTap: () => ref
+                    .read(summaryControllerProvider.notifier)
+                    .fetchSummary(DateTime.now()),
+                child: const Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      height: 32,
+                      child: Icon(
+                        Icons.history_rounded,
+                        color: AppColors.primarySage,
+                        size: 20,
+                      ),
                     ),
-                  ),
-                  SizedBox(height: 4),
-                  Text(
-                    'History',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: AppTextStyles.fontFamily,
-                      color: AppColors.primarySage,
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
+                    SizedBox(height: 4),
+                    Text(
+                      'History',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: AppTextStyles.fontFamily,
+                        color: AppColors.primarySage,
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

@@ -30,6 +30,7 @@ class TodayTimerState {
   final bool needsReconcile;
   final String? notificationMessage;
   final String? planDate;
+  final int syncVersion;
 
   const TodayTimerState({
     this.user,
@@ -49,6 +50,7 @@ class TodayTimerState {
     this.needsReconcile = false,
     this.notificationMessage,
     this.planDate,
+    this.syncVersion = 0,
   });
 
   bool get hasPlanForToday => planId != null && items.isNotEmpty;
@@ -173,6 +175,7 @@ class TodayTimerState {
     String? notificationMessage,
     bool clearNotificationMessage = false,
     String? planDate,
+    int? syncVersion,
   }) {
     return TodayTimerState(
       user: user ?? this.user,
@@ -201,6 +204,7 @@ class TodayTimerState {
           ? null
           : notificationMessage ?? this.notificationMessage,
       planDate: planDate ?? this.planDate,
+      syncVersion: syncVersion ?? this.syncVersion,
     );
   }
 }
@@ -323,6 +327,12 @@ class TodayController extends Notifier<TodayTimerState> {
   }
 
   Future<void> fetchStatus() async {
+    // A status read during a queued mutation can return the pre-tap state.
+    if (!_actionIdle) return;
+    await _fetchStatus();
+  }
+
+  Future<void> _fetchStatus() async {
     final request = ++_fetchId;
     final revision = _revision;
     state = state.copyWith(
@@ -351,7 +361,10 @@ class TodayController extends Notifier<TodayTimerState> {
         clearActiveItem: active == null,
         activeStartedAt: active?.startedAt,
         activeRemainingSeconds: active?.remainingSeconds ?? 0,
-        serverOffset: DateTime.parse(status.serverTime).difference(receivedAt),
+        serverOffset: state.activeItemId == active?.id && active != null
+            ? state.serverOffset
+            : DateTime.parse(status.serverTime)
+                  .difference(sentAt.add(receivedAt.difference(sentAt) ~/ 2)),
         now: receivedAt,
         isLoading: false,
         isOffline: false,
@@ -409,6 +422,7 @@ class TodayController extends Notifier<TodayTimerState> {
       activeStartedAt: start,
       activeRemainingSeconds: target.remainingSeconds,
       clearError: true,
+      isLoading: false,
     );
     if (ref.read(timerNotificationsProvider)) {
       unawaited(ref.read(timerAlertsProvider).requestPermission());
@@ -424,7 +438,12 @@ class TodayController extends Notifier<TodayTimerState> {
         // A newer tap is already on screen; applying this reply would jump the countdown back.
         if (!ref.mounted || actionRevision != _revision) return;
         final updated = state.items.map((i) {
-          if (i.id == result.item.id) return result.item;
+          if (i.id == result.item.id) {
+            return result.item.copyWith(
+              startedAt: start,
+              remainingSeconds: target.remainingSeconds,
+            );
+          }
           if (i.id == result.autoPausedItem?.id) return result.autoPausedItem!;
           return i;
         }).toList();
@@ -434,10 +453,8 @@ class TodayController extends Notifier<TodayTimerState> {
           items: updated,
           activeItemId: result.item.id,
           activeStartedAt: state.activeStartedAt ?? result.item.startedAt,
-          activeRemainingSeconds: result.item.remainingSeconds,
-          serverOffset: result.serverTime.difference(
-            ref.read(timerNowProvider)(),
-          ),
+          activeRemainingSeconds: target.remainingSeconds,
+          syncVersion: state.syncVersion + 1,
           now: ref.read(timerNowProvider)(),
           isOffline: false,
         );
@@ -474,6 +491,7 @@ class TodayController extends Notifier<TodayTimerState> {
           .toList(),
       clearActiveItem: true,
       clearError: true,
+      isLoading: false,
     );
     unawaited(ref.read(timerAlertsProvider).cancel());
     await _enqueue(() async {
@@ -487,9 +505,7 @@ class TodayController extends Notifier<TodayTimerState> {
           items: state.items.map((i) => i.id == id ? result.item : i).toList(),
           clearActiveItem: true,
           isOffline: false,
-          serverOffset: result.serverTime.difference(
-            ref.read(timerNowProvider)(),
-          ),
+          syncVersion: state.syncVersion + 1,
           now: ref.read(timerNowProvider)(),
         );
         await _persist();
@@ -509,7 +525,7 @@ class TodayController extends Notifier<TodayTimerState> {
       needsReconcile: true,
     );
     // A timeout may still have committed on the server. Read, never blindly retry the mutation.
-    await fetchStatus();
+    await _fetchStatus();
     if (ref.mounted) {
       state = state.copyWith(
         errorMessage: state.needsReconcile
@@ -521,7 +537,7 @@ class TodayController extends Notifier<TodayTimerState> {
 
   Future<bool> endSession() async {
     if (state.needsReconcile) return false;
-    if (state.activeItemId != null) await pauseTimer();
+    if (state.activeItemId != null) unawaited(pauseTimer());
     return ref.mounted &&
         !state.needsReconcile &&
         state.activeItemId == null &&
@@ -543,8 +559,9 @@ class TodayController extends Notifier<TodayTimerState> {
         ? (item.plannedSeconds - remaining)
         : (item.plannedSeconds - item.remainingSeconds);
 
-    final newWakingSeconds =
-        (before.wakingSeconds - wipedSeconds).clamp(0, before.wakingSeconds).toInt();
+    final newWakingSeconds = (before.wakingSeconds - wipedSeconds)
+        .clamp(0, before.wakingSeconds)
+        .toInt();
 
     final updatedItems = before.items.map((i) {
       if (i.id == planItemId) {
@@ -561,13 +578,15 @@ class TodayController extends Notifier<TodayTimerState> {
       wakingSeconds: newWakingSeconds,
       clearActiveItem: wasRunning,
       clearError: true,
+      isLoading: false,
     );
 
     await _enqueue(() async {
       if (!ref.mounted) return;
       try {
-        final result =
-            await ref.read(timerRepositoryProvider).resetTimer(planItemId);
+        final result = await ref
+            .read(timerRepositoryProvider)
+            .resetTimer(planItemId);
         if (!ref.mounted || actionRevision != _revision) return;
         final serverItems = state.items.map((i) {
           if (i.id == planItemId) return result.planItem;
@@ -578,7 +597,7 @@ class TodayController extends Notifier<TodayTimerState> {
           wakingSeconds: result.newWakingSeconds,
           clearActiveItem: wasRunning,
           isOffline: false,
-          serverOffset: result.serverTime.difference(ref.read(timerNowProvider)()),
+          syncVersion: state.syncVersion + 1,
           now: ref.read(timerNowProvider)(),
         );
         await _persist();
@@ -618,4 +637,3 @@ final todayControllerProvider =
     NotifierProvider<TodayController, TodayTimerState>(TodayController.new);
 
 final timerNowProvider = Provider<DateTime Function()>((ref) => DateTime.now);
-

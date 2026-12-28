@@ -345,6 +345,11 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
               hexFallback: item.categoryColor,
             );
 
+            void startAndOpenTimer() {
+              controller.startTimer(item.id);
+              context.push('/timer?planItemId=${item.id}');
+            }
+
             return CategoryTimerCard(
               categoryName: item.dailyPlanId == state.planId
                   ? item.categoryName
@@ -396,13 +401,13 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                           item.categoryId,
                         ),
                         onConfirm: () {
-                          controller.startTimer(item.id);
+                          startAndOpenTimer();
                         },
                       );
                       return;
                     }
                   }
-                  controller.startTimer(item.id);
+                  startAndOpenTimer();
                 }
               },
             );

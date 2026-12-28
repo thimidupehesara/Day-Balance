@@ -29,7 +29,9 @@ class _ActiveTimerScreenState extends ConsumerState<ActiveTimerScreen> {
     super.initState();
     _selectedId = widget.initialPlanItemId;
     Future.microtask(() {
-      if (mounted) ref.read(todayControllerProvider.notifier).fetchStatus();
+      if (mounted && ref.read(todayControllerProvider).items.isEmpty) {
+        ref.read(todayControllerProvider.notifier).fetchStatus();
+      }
     });
   }
 

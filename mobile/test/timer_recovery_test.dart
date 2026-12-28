@@ -100,20 +100,14 @@ class TimerApi extends TimerRepository {
   }
 
   @override
-  Future<TimerActionResponse> startTimer(
-    String id, [
-    String? clientActionAt,
-  ]) {
+  Future<TimerActionResponse> startTimer(String id, [String? clientActionAt]) {
     starts++;
     startResponse = Completer<TimerActionResponse>();
     return startResponse!.future;
   }
 
   @override
-  Future<TimerActionResponse> pauseTimer(
-    String id, {
-    String? clientActionAt,
-  }) {
+  Future<TimerActionResponse> pauseTimer(String id, {String? clientActionAt}) {
     pauseResponse = Completer<TimerActionResponse>();
     return pauseResponse!.future;
   }
@@ -176,6 +170,30 @@ void main() {
     expect(store.snapshot!['activeItemId'], 'b');
     expect(alerts.scheduled, contains('b:600'));
   });
+  test(
+    'navigation cannot fetch over a pending tap or shift its clock on reply',
+    () async {
+      final controller = container.read(todayControllerProvider.notifier);
+      await controller.fetchStatus();
+      final pending = controller.startTimer('a');
+      final startedAt = container.read(todayControllerProvider).activeStartedAt;
+      now = now.add(const Duration(seconds: 2));
+      await controller.fetchStatus();
+      expect(api.gets, 1);
+      expect(container.read(todayControllerProvider).activeItemId, 'a');
+      api.startResponse!.complete(
+        TimerActionResponse(
+          item: a.copyWith(startedAt: startedAt),
+          serverTime: now,
+        ),
+      );
+      await pending;
+      final state = container.read(todayControllerProvider).copyWith(now: now);
+      expect(state.activeStartedAt, startedAt);
+      expect(state.getRemainingSecondsForItem(state.items.first), 598);
+      expect(state.syncVersion, 1);
+    },
+  );
   test(
     'pause freezes immediately and preserves the server remaining balance',
     () async {
