@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Utility functions for time calculations in Day-Balance.
  * Handles waking seconds computation, timer pause math, planned seconds updates,
  * and actual duration aggregation from time entries.
@@ -168,4 +168,28 @@ export function formatDurationFriendly(seconds: number): string {
   if (h > 0 && m > 0) return `${h}h ${m}m`;
   if (h > 0) return `${h}h`;
   return `${m}m`;
+}
+
+/**
+ * Resolves the effective action timestamp to use for started_at / ended_at.
+ *
+ * Rules:
+ * - Missing or non-parseable clientActionAt  → serverNow
+ * - clientActionAt in the future             → serverNow (clamped)
+ * - clientActionAt within last 15 seconds   → clientTime (use client tap time)
+ * - clientActionAt older than 15 seconds    → serverNow
+ *
+ * Returns serverNow as a fallback in every safe/edge case.
+ */
+export function resolveEffectiveActionTime(
+  serverNow: Date,
+  clientActionAt?: string,
+): Date {
+  if (!clientActionAt) return serverNow;
+  const clientTime = new Date(clientActionAt);
+  if (isNaN(clientTime.getTime())) return serverNow;
+  const diffMs = serverNow.getTime() - clientTime.getTime();
+  if (diffMs < 0) return serverNow;             // future → clamp to serverNow
+  if (diffMs <= 15000) return clientTime;       // within 15 s → accept client time
+  return serverNow;                             // older than 15 s → serverNow
 }

@@ -1,13 +1,15 @@
-import { z } from 'zod';
+﻿import { z } from 'zod';
 
 const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
 
 export const startTimerSchema = z.object({
   planItemId: z.string().uuid('Invalid planItemId UUID'),
+  clientActionAt: z.string().datetime({ offset: true }).optional(),
 });
 
 export const pauseTimerSchema = z.object({
   planItemId: z.string().uuid('Invalid planItemId UUID').optional(),
+  clientActionAt: z.string().datetime({ offset: true }).optional(),
 });
 
 export const resumeTimerSchema = z.object({

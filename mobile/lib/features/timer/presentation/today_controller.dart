@@ -213,6 +213,29 @@ class TodayController extends Notifier<TodayTimerState> {
   bool _restored = false;
   Future<Map<String, dynamic>?>? _cacheRead;
   Future<void> _writes = Future.value();
+  // Sequential queue: timer action API calls execute one at a time in tap order.
+  // State updates are still immediate (0 ms); only the network calls are serialised.
+  // An idle queue starts the next action before yielding so callers can await it.
+  Future<void> _actionQueue = Future.value();
+  bool _actionIdle = true;
+  int _actionEpoch = 0;
+
+  Future<void> _enqueue(Future<void> Function() action) {
+    final epoch = ++_actionEpoch;
+    final Future<void> run;
+    if (_actionIdle) {
+      _actionIdle = false;
+      run = action();
+    } else {
+      run = _actionQueue.then((_) => action());
+    }
+    _actionQueue = run
+        .then<void>((_) {}, onError: (Object _, StackTrace _) {})
+        .whenComplete(() {
+          if (epoch == _actionEpoch) _actionIdle = true;
+        });
+    return run;
+  }
 
   @override
   TodayTimerState build() {
@@ -300,7 +323,6 @@ class TodayController extends Notifier<TodayTimerState> {
   }
 
   Future<void> fetchStatus() async {
-    if (state.isSyncing) return;
     final request = ++_fetchId;
     final revision = _revision;
     state = state.copyWith(
@@ -357,17 +379,18 @@ class TodayController extends Notifier<TodayTimerState> {
     } catch (_) {}
   }
 
-  // Optimistic: state updated before API call. Duplicate taps blocked by isSyncing guard.
+  /// Starts (or switches to) a timer for [planItemId].
+  ///
+  /// State update is immediate (0 ms, optimistic). The API call is serialised via
+  /// [_actionQueue] so rapid taps never send overlapping requests. Only
+  /// [needsReconcile] (a previous failed action) blocks new actions.
   Future<void> startTimer(String planItemId) async {
-    if (state.isSyncing ||
-        state.needsReconcile ||
-        state.activeItemId == planItemId) {
-      return;
-    }
+    if (state.needsReconcile || state.activeItemId == planItemId) return;
     final target = state.items.where((i) => i.id == planItemId).firstOrNull;
     if (target == null) return;
     final before = state.copyWith(now: ref.read(timerNowProvider)());
-    _revision++;
+    final actionRevision = ++_revision;
+    // Capture the tap timestamp (server-offset–adjusted) before any await.
     final start = before.effectiveNow;
     final items = before.items.map((i) {
       if (i.id == planItemId) return i.copyWith(startedAt: start);
@@ -379,55 +402,65 @@ class TodayController extends Notifier<TodayTimerState> {
       }
       return i;
     }).toList();
+    // Optimistic update — UI reflects the new state immediately.
     state = before.copyWith(
       items: items,
       activeItemId: planItemId,
       activeStartedAt: start,
       activeRemainingSeconds: target.remainingSeconds,
-      isSyncing: true,
-      isLoading: false,
       clearError: true,
     );
-    // Permission prompts run independently of the network acknowledgement.
     if (ref.read(timerNotificationsProvider)) {
       unawaited(ref.read(timerAlertsProvider).requestPermission());
     }
-    try {
-      final result = await ref
-          .read(timerRepositoryProvider)
-          .startTimer(planItemId);
+    // Serialise the API call; previous action must complete first.
+    final clientActionAt = start.toUtc().toIso8601String();
+    await _enqueue(() async {
       if (!ref.mounted) return;
-      final updated = state.items.map((i) {
-        if (i.id == result.item.id) return result.item;
-        if (i.id == result.autoPausedItem?.id) return result.autoPausedItem!;
-        return i;
-      }).toList();
-      state = state.copyWith(
-        items: updated,
-        activeItemId: result.item.id,
-        activeStartedAt: result.item.startedAt,
-        activeRemainingSeconds: result.item.remainingSeconds,
-        serverOffset: result.serverTime.difference(
-          ref.read(timerNowProvider)(),
-        ),
-        now: ref.read(timerNowProvider)(),
-        isSyncing: false,
-        isOffline: false,
-      );
-      await _persist();
-      if (ref.mounted) unawaited(_syncNotification());
-    } catch (_) {
-      await _recoverFailedAction(before);
-    }
+      try {
+        final result = await ref
+            .read(timerRepositoryProvider)
+            .startTimer(planItemId, clientActionAt);
+        // A newer tap is already on screen; applying this reply would jump the countdown back.
+        if (!ref.mounted || actionRevision != _revision) return;
+        final updated = state.items.map((i) {
+          if (i.id == result.item.id) return result.item;
+          if (i.id == result.autoPausedItem?.id) return result.autoPausedItem!;
+          return i;
+        }).toList();
+        // Keep the optimistic startedAt — the server used clientActionAt so they match.
+        // This prevents the countdown from jumping when the round-trip takes 3-4 s.
+        state = state.copyWith(
+          items: updated,
+          activeItemId: result.item.id,
+          activeStartedAt: state.activeStartedAt ?? result.item.startedAt,
+          activeRemainingSeconds: result.item.remainingSeconds,
+          serverOffset: result.serverTime.difference(
+            ref.read(timerNowProvider)(),
+          ),
+          now: ref.read(timerNowProvider)(),
+          isOffline: false,
+        );
+        await _persist();
+        if (ref.mounted) unawaited(_syncNotification());
+      } catch (_) {
+        if (!ref.mounted || actionRevision != _revision) return;
+        await _recoverFailedAction(before);
+      }
+    });
   }
 
+  /// Pauses the currently-running timer.
+  ///
+  /// State update is immediate (0 ms). The API call is serialised via [_actionQueue].
   Future<void> pauseTimer() async {
-    if (state.isSyncing || state.needsReconcile || state.activeItemId == null) {
-      return;
-    }
+    if (state.needsReconcile || state.activeItemId == null) return;
     final before = state.copyWith(now: ref.read(timerNowProvider)());
     final id = before.activeItemId!;
-    _revision++;
+    final actionRevision = ++_revision;
+    // Capture the tap timestamp for clientActionAt before any await.
+    final pauseAt = before.effectiveNow.toUtc().toIso8601String();
+    // Optimistic: clear the active item immediately.
     state = before.copyWith(
       items: before.items
           .map(
@@ -440,29 +473,32 @@ class TodayController extends Notifier<TodayTimerState> {
           )
           .toList(),
       clearActiveItem: true,
-      isSyncing: true,
-      isLoading: false,
       clearError: true,
     );
     unawaited(ref.read(timerAlertsProvider).cancel());
-    try {
-      final result = await ref.read(timerRepositoryProvider).pauseTimer(id);
+    await _enqueue(() async {
       if (!ref.mounted) return;
-      state = state.copyWith(
-        items: state.items.map((i) => i.id == id ? result.item : i).toList(),
-        clearActiveItem: true,
-        isSyncing: false,
-        isOffline: false,
-        serverOffset: result.serverTime.difference(
-          ref.read(timerNowProvider)(),
-        ),
-        now: ref.read(timerNowProvider)(),
-      );
-      await _persist();
-      if (ref.mounted) unawaited(_syncNotification());
-    } catch (_) {
-      await _recoverFailedAction(before);
-    }
+      try {
+        final result = await ref
+            .read(timerRepositoryProvider)
+            .pauseTimer(id, clientActionAt: pauseAt);
+        if (!ref.mounted || actionRevision != _revision) return;
+        state = state.copyWith(
+          items: state.items.map((i) => i.id == id ? result.item : i).toList(),
+          clearActiveItem: true,
+          isOffline: false,
+          serverOffset: result.serverTime.difference(
+            ref.read(timerNowProvider)(),
+          ),
+          now: ref.read(timerNowProvider)(),
+        );
+        await _persist();
+        if (ref.mounted) unawaited(_syncNotification());
+      } catch (_) {
+        if (!ref.mounted || actionRevision != _revision) return;
+        await _recoverFailedAction(before);
+      }
+    });
   }
 
   Future<void> _recoverFailedAction(TodayTimerState before) async {
@@ -484,7 +520,7 @@ class TodayController extends Notifier<TodayTimerState> {
   }
 
   Future<bool> endSession() async {
-    if (state.isSyncing || state.needsReconcile) return false;
+    if (state.needsReconcile) return false;
     if (state.activeItemId != null) await pauseTimer();
     return ref.mounted &&
         !state.needsReconcile &&
@@ -493,14 +529,14 @@ class TodayController extends Notifier<TodayTimerState> {
   }
 
   Future<void> resetTimer(String planItemId) async {
-    if (state.isSyncing || state.needsReconcile) return;
+    if (state.needsReconcile) return;
     final item = state.items.where((i) => i.id == planItemId).firstOrNull;
     if (item == null) return;
 
     final before = state.copyWith(now: ref.read(timerNowProvider)());
-    _revision++;
+    final actionRevision = ++_revision;
 
-    // Optimistic: wipe time for this item, deduct wiped seconds from wakingSeconds
+    // Optimistic: reset this item and deduct wiped seconds from wakingSeconds.
     final wasRunning = before.isItemRunning(item);
     final remaining = before.getRemainingSecondsForItem(item);
     final wipedSeconds = wasRunning
@@ -524,33 +560,33 @@ class TodayController extends Notifier<TodayTimerState> {
       items: updatedItems,
       wakingSeconds: newWakingSeconds,
       clearActiveItem: wasRunning,
-      isSyncing: true,
-      isLoading: false,
       clearError: true,
     );
 
-    try {
-      final result =
-          await ref.read(timerRepositoryProvider).resetTimer(planItemId);
+    await _enqueue(() async {
       if (!ref.mounted) return;
-      // Reconcile with server values
-      final serverItems = state.items.map((i) {
-        if (i.id == planItemId) return result.planItem;
-        return i;
-      }).toList();
-      state = state.copyWith(
-        items: serverItems,
-        wakingSeconds: result.newWakingSeconds,
-        clearActiveItem: wasRunning,
-        isSyncing: false,
-        isOffline: false,
-        serverOffset: result.serverTime.difference(ref.read(timerNowProvider)()),
-        now: ref.read(timerNowProvider)(),
-      );
-      await _persist();
-    } catch (_) {
-      await _recoverFailedAction(before);
-    }
+      try {
+        final result =
+            await ref.read(timerRepositoryProvider).resetTimer(planItemId);
+        if (!ref.mounted || actionRevision != _revision) return;
+        final serverItems = state.items.map((i) {
+          if (i.id == planItemId) return result.planItem;
+          return i;
+        }).toList();
+        state = state.copyWith(
+          items: serverItems,
+          wakingSeconds: result.newWakingSeconds,
+          clearActiveItem: wasRunning,
+          isOffline: false,
+          serverOffset: result.serverTime.difference(ref.read(timerNowProvider)()),
+          now: ref.read(timerNowProvider)(),
+        );
+        await _persist();
+      } catch (_) {
+        if (!ref.mounted || actionRevision != _revision) return;
+        await _recoverFailedAction(before);
+      }
+    });
   }
 
   Future<void> _syncNotification() async {
@@ -582,3 +618,4 @@ final todayControllerProvider =
     NotifierProvider<TodayController, TodayTimerState>(TodayController.new);
 
 final timerNowProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+

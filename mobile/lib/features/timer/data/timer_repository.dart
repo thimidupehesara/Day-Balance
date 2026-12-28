@@ -71,24 +71,28 @@ class TimerRepository {
 
   TimerRepository(this._dio);
 
-  Future<TimerActionResponse> startTimer(String planItemId) async {
+  /// Starts the timer for [planItemId]. Passes [clientActionAt] (ISO-8601 UTC)
+  /// so the backend stores the tap moment rather than the server-processing moment,
+  /// preventing the countdown from jumping when the round-trip takes 3-4 s.
+  Future<TimerActionResponse> startTimer(
+    String planItemId, [
+    String? clientActionAt,
+  ]) async {
     try {
-      final response = await _dio.post(
-        '/api/timer/start',
-        data: {'planItemId': planItemId},
-      );
-
-      final data = response.data['data'] as Map<String, dynamic>;
+      final data = <String, dynamic>{'planItemId': planItemId};
+      if (clientActionAt != null) data['clientActionAt'] = clientActionAt;
+      final response = await _dio.post('/api/timer/start', data: data);
+      final respData = response.data['data'] as Map<String, dynamic>;
       return TimerActionResponse(
         item: PlanItemModel.fromJson(
-          data['activeItem'] as Map<String, dynamic>,
+          respData['activeItem'] as Map<String, dynamic>,
         ),
-        autoPausedItem: data['autoPausedItem'] == null
+        autoPausedItem: respData['autoPausedItem'] == null
             ? null
             : PlanItemModel.fromJson(
-                data['autoPausedItem'] as Map<String, dynamic>,
+                respData['autoPausedItem'] as Map<String, dynamic>,
               ),
-        serverTime: DateTime.parse(data['serverTime'] as String),
+        serverTime: DateTime.parse(respData['serverTime'] as String),
       );
     } on DioException catch (e) {
       final msg =
@@ -97,18 +101,22 @@ class TimerRepository {
     }
   }
 
-  Future<TimerActionResponse> pauseTimer(String planItemId) async {
+  /// Pauses the timer for [planItemId]. Passes [clientActionAt] so the backend
+  /// closes the time_entry at the tap moment, not the server-processing moment.
+  Future<TimerActionResponse> pauseTimer(
+    String planItemId, {
+    String? clientActionAt,
+  }) async {
     try {
-      final response = await _dio.post(
-        '/api/timer/pause',
-        data: {'planItemId': planItemId},
-      );
-      final data = response.data['data'] as Map<String, dynamic>;
+      final data = <String, dynamic>{'planItemId': planItemId};
+      if (clientActionAt != null) data['clientActionAt'] = clientActionAt;
+      final response = await _dio.post('/api/timer/pause', data: data);
+      final respData = response.data['data'] as Map<String, dynamic>;
       return TimerActionResponse(
         item: PlanItemModel.fromJson(
-          data['pausedItem'] as Map<String, dynamic>,
+          respData['pausedItem'] as Map<String, dynamic>,
         ),
-        serverTime: DateTime.parse(data['serverTime'] as String),
+        serverTime: DateTime.parse(respData['serverTime'] as String),
       );
     } on DioException catch (e) {
       final msg =

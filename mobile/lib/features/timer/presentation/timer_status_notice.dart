@@ -3,9 +3,10 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import 'today_controller.dart';
 
-// Non-blocking inline banner: renders as a Container inside the scroll column,
-// never as a dialog or overlay. Error messages from _recoverFailedAction are
-// surfaced here without blocking user interaction.
+// Non-blocking inline banner rendered inside the scroll column (never a dialog
+// or overlay). Only shown for real errors (errorMessage) or when the state needs
+// reconciliation after a failed network action (needsReconcile). The isSyncing
+// flag does NOT trigger this banner — background syncs are silent.
 class TimerStatusNotice extends StatelessWidget {
   final TodayTimerState state;
   final VoidCallback onRetry;
@@ -16,10 +17,9 @@ class TimerStatusNotice extends StatelessWidget {
   });
   @override
   Widget build(BuildContext context) {
-    final message = state.isSyncing
-        ? 'Saving your timer…'
-        : state.errorMessage ??
-              (state.needsReconcile ? 'Checking your saved timer…' : null);
+    // Only surface real errors / reconcile failures — never show "Saving…" during normal sync.
+    final message = state.errorMessage ??
+        (state.needsReconcile ? 'Checking your saved timer…' : null);
     if (message == null) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
@@ -31,10 +31,8 @@ class TimerStatusNotice extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Icon(
-              state.isSyncing
-                  ? Icons.cloud_upload_outlined
-                  : Icons.info_outline,
+            const Icon(
+              Icons.info_outline,
               size: 20,
               color: AppColors.secondary,
             ),
@@ -45,7 +43,7 @@ class TimerStatusNotice extends StatelessWidget {
                 style: const TextStyle(color: AppColors.secondary),
               ),
             ),
-            if (!state.isSyncing && !state.isLoading)
+            if (!state.isLoading)
               TextButton(onPressed: onRetry, child: const Text('Retry')),
           ],
         ),

@@ -2,7 +2,7 @@ import { eq, and, isNotNull, asc, or, sql } from 'drizzle-orm';
 import { db } from '../../db/connection';
 import { planItems, dailyPlans, categories, timeEntries } from '../../db/schema';
 import { PlanItemWithCategory } from '../plans/plans.service';
-import { calculateTimerPauseRemaining, calculateResetWipedSeconds } from '../../utils/time-calculations';
+import { calculateTimerPauseRemaining, calculateResetWipedSeconds, resolveEffectiveActionTime } from '../../utils/time-calculations';
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 const itemFields = {
@@ -69,21 +69,21 @@ export class TimerService {
       .where(whereClause);
   }
 
-  private static async pauseItem(tx: Transaction, userId: string, item: PlanItemWithCategory, now: Date) {
-    const calculation = calculateTimerPauseRemaining(item.remainingSeconds, item.startedAt!, now);
+  private static async pauseItem(tx: Transaction, userId: string, item: PlanItemWithCategory, actionNow: Date) {
+    const calculation = calculateTimerPauseRemaining(item.remainingSeconds, item.startedAt!, actionNow);
     // Both writes share a timestamp and a transaction. No extra read-back query.
     await tx.execute(sql`
       WITH paused AS (
         UPDATE plan_items SET remaining_seconds = ${calculation.newRemainingSeconds}, started_at = NULL
         WHERE id = ${item.id}::uuid AND user_id = ${userId}::uuid RETURNING id
       )
-      UPDATE time_entries SET ended_at = ${now.toISOString()}::timestamptz
+      UPDATE time_entries SET ended_at = ${actionNow.toISOString()}::timestamptz
       WHERE plan_item_id IN (SELECT id FROM paused) AND user_id = ${userId}::uuid AND ended_at IS NULL
     `);
     return { item: { ...item, remainingSeconds: calculation.newRemainingSeconds, startedAt: null }, calculation };
   }
 
-  static async startTimer(userId: string, planItemId: string): Promise<StartTimerResult> {
+  static async startTimer(userId: string, planItemId: string, clientActionAt?: string): Promise<StartTimerResult> {
     return db.transaction(async tx => {
       // All starts, pauses and switches for one user take the same lock.
       await tx.execute(sql`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`);
@@ -94,28 +94,30 @@ export class TimerService {
       // Retrying an already-running session, including overnight, must be idempotent.
       if (targetItem.startedAt) return { activeItem: targetItem, autoPausedItem: null,
         serverTime: new Date().toISOString(), isAlreadyRunning: true };
-      const now = new Date();
-      if (planDate < now.toISOString().split('T')[0]) return fail("Cannot start timer for a past date's plan", 400);
+      const serverNow = new Date();
+      if (planDate < serverNow.toISOString().split('T')[0]) return fail("Cannot start timer for a past date's plan", 400);
+      // Use client tap time (<=15 s ago) so the DB stores the tap moment, not the server-processing moment.
+      const actionNow = resolveEffectiveActionTime(serverNow, clientActionAt);
       const running = candidates.find(item => item.startedAt != null);
       let autoPausedItem: PlanItemWithCategory | null = null;
       if (running) {
         const { planDate: _date, ...runningItem } = running;
-        autoPausedItem = (await this.pauseItem(tx, userId, runningItem, now)).item;
+        autoPausedItem = (await this.pauseItem(tx, userId, runningItem, actionNow)).item;
       }
       await tx.execute(sql`
         WITH started AS (
-          UPDATE plan_items SET started_at = ${now.toISOString()}::timestamptz
+          UPDATE plan_items SET started_at = ${actionNow.toISOString()}::timestamptz
           WHERE id = ${planItemId}::uuid AND user_id = ${userId}::uuid RETURNING id
         )
         INSERT INTO time_entries (plan_item_id, user_id, started_at, ended_at)
-        SELECT id, ${userId}::uuid, ${now.toISOString()}::timestamptz, NULL FROM started
+        SELECT id, ${userId}::uuid, ${actionNow.toISOString()}::timestamptz, NULL FROM started
       `);
-      return { activeItem: { ...targetItem, startedAt: now }, autoPausedItem,
-        serverTime: new Date().toISOString(), isAlreadyRunning: false };
+      return { activeItem: { ...targetItem, startedAt: actionNow }, autoPausedItem,
+        serverTime: serverNow.toISOString(), isAlreadyRunning: false };
     });
   }
 
-  static async pauseTimer(userId: string, planItemId?: string): Promise<PauseTimerResult> {
+  static async pauseTimer(userId: string, planItemId?: string, clientActionAt?: string): Promise<PauseTimerResult> {
     return db.transaction(async tx => {
       await tx.execute(sql`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`);
       const rows = await this.fetchItems(tx, userId,
@@ -125,15 +127,17 @@ export class TimerService {
       if (!item) return fail(planItemId ? 'Plan item not found' : 'No active timer is currently running', planItemId ? 404 : 400);
       const { planDate: _date, ...itemWithoutDate } = item;
       if (!itemWithoutDate.startedAt) return fail('Plan item is not currently running', 400);
-      const result = await this.pauseItem(tx, userId, itemWithoutDate, new Date());
+      const serverNow = new Date();
+      const actionNow = resolveEffectiveActionTime(serverNow, clientActionAt);
+      const result = await this.pauseItem(tx, userId, itemWithoutDate, actionNow);
       return { pausedItem: result.item, elapsedSeconds: result.calculation.elapsedSeconds,
         isOvertime: result.calculation.isOvertime, overtimeSeconds: result.calculation.overtimeSeconds,
-        serverTime: new Date().toISOString() };
+        serverTime: serverNow.toISOString() };
     });
   }
 
-  static async resumeTimer(userId: string, planItemId: string): Promise<StartTimerResult> {
-    return this.startTimer(userId, planItemId);
+  static async resumeTimer(userId: string, planItemId: string, clientActionAt?: string): Promise<StartTimerResult> {
+    return this.startTimer(userId, planItemId, clientActionAt);
   }
 
   static async getStatus(userId: string, dateStr: string): Promise<TimerStatus> {

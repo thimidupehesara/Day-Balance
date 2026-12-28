@@ -24,7 +24,7 @@
 | Product launch trailer | Done; landscape, silent, and portrait exports verified | `trailer/` |
 
 ## Next Step
-- Verify timer recovery and zero-time alerts on an Android phone, then finalize daily schedule/time-zone requirements before schema changes.
+- Verify timer recovery and zero-time alerts on an Android phone. `fix/core-bugs-and-timer` mobile analyze/tests are clean.
 
 ## Known Issues
 - fix/core-bugs-and-timer: Fixed category filter (plan shows only user categories), removed insight card from Summary, extracted timer query helper, added Reset timer endpoint + mobile UI.
